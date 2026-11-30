@@ -13,7 +13,6 @@ void main() {
   runApp(const EaglePowerMasterApp());
 }
 
-// Enable mouse drag scrolling across Windows tables
 class AppScrollBehavior extends MaterialScrollBehavior {
   @override
   Set<PointerDeviceKind> get dragDevices => {
@@ -238,7 +237,6 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
   String _dateFilter = '';
   Timer? _autoRefreshTimer;
 
-  // Scroll controllers for visible horizontal & vertical scrollbars
   final ScrollController _tableHorizontalController = ScrollController();
   final ScrollController _tableVerticalController = ScrollController();
   final ScrollController _table930HorizontalController = ScrollController();
@@ -336,7 +334,6 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
         final decoded = jsonDecode(res.body);
         final root = decoded is Map ? Map<String, dynamic>.from(decoded) : <String, dynamic>{};
 
-        // 1. Parse Maduru Oya (maduruoya/history & maduruoya/latest)
         final m900 = <Record900>[];
         final m930 = <Record930>[];
         final mLogs = <ShiftLogItem>[];
@@ -391,17 +388,14 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
           }
         }
 
-        // 2. Parse Drop 09
         final d09_900 = _parsePlant900(root['drop_09'], 'Drop 09');
         final d09_930 = _parsePlant930(root['drop_09'], 'Drop 09');
         final d09Logs = _parsePlantLogs(root['drop_09'], 'Drop 09', 'drop_09/shift_logs');
 
-        // 3. Parse Drop 10
         final d10_900 = _parsePlant900(root['drop_10'], 'Drop 10');
         final d10_930 = _parsePlant930(root['drop_10'], 'Drop 10');
         final d10Logs = _parsePlantLogs(root['drop_10'], 'Drop 10', 'drop_10/shift_logs');
 
-        // Sort newest first
         m900.sort((a, b) => b.date.compareTo(a.date));
         d09_900.sort((a, b) => b.date.compareTo(a.date));
         d10_900.sort((a, b) => b.date.compareTo(a.date));
@@ -709,7 +703,6 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
                         ),
                       ),
                       const SizedBox(width: 10),
-                      // Live Status Indicator
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                         decoration: BoxDecoration(
@@ -970,57 +963,131 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
     );
   }
 
-  // PLANT SPECIFIC TOP 3 WHITE CARDS
+  // ==========================================
+  // PLANT SPECIFIC 3 COLORED CARDS (Maduru Oya / Drop 09 / Drop 10)
+  // ==========================================
   Widget _buildPlantSummaryCards() {
     final records = _getActive900Records();
     final latest = records.isNotEmpty ? records.first : null;
+    final isMaduru = _selectedTab == 1;
+
+    final primaryColor = _selectedTab == 1
+        ? const Color(0xFF0288D1)
+        : (_selectedTab == 2 ? const Color(0xFF0D47A1) : const Color(0xFF00695C));
 
     return Row(
       children: [
+        // Card 1: Power & Total Gen
         Expanded(
-          child: _whiteStatCard(
-            'Power (kW)',
-            latest != null ? '${latest.powerKw} kW' : '-- kW',
+          child: _plantDetailCard(
+            title: 'GENERATION & POWER',
+            icon: Icons.bolt,
+            color: primaryColor,
+            mainValue: latest != null ? '${latest.totalGen} MWh' : '-- MWh',
+            subLabel: 'Active Power: ${latest != null ? "${latest.powerKw} kW" : "-- kW"}',
+            footerText: latest != null ? 'Date: ${latest.date}' : 'No records yet',
           ),
         ),
         const SizedBox(width: 14),
+        // Card 2: Meter Readings
         Expanded(
-          child: _whiteStatCard(
-            'Latest Meter Reading',
-            latest != null ? latest.meterReading : '--',
+          child: _plantDetailCard(
+            title: 'METER READING',
+            icon: Icons.speed,
+            color: const Color(0xFF1565C0),
+            mainValue: latest != null ? latest.meterReading : '--',
+            subLabel: isMaduru ? 'Cumulative G1 & G2' : '9:00 AM Meter Value',
+            footerText: latest != null ? 'Power Drop: ${latest.powerDropKw} kW (${latest.powerDropTime}m)' : '-',
           ),
         ),
         const SizedBox(width: 14),
+        // Card 3: Operations / Reservoir / Stop
         Expanded(
-          child: _whiteStatCard(
-            '9:00 AM Total Gen',
-            latest != null ? '${latest.totalGen} MWh' : '-- MWh',
+          child: _plantDetailCard(
+            title: isMaduru ? 'RESERVOIR & STOP' : 'CEB P.F & GEN STOP',
+            icon: isMaduru ? Icons.water_drop : Icons.timer,
+            color: const Color(0xFF283593),
+            mainValue: latest != null ? '${latest.genStop} Min' : '-- Min',
+            subLabel: isMaduru
+                ? (latest != null ? latest.extraInfo : '-')
+                : 'CEB P.F: ${latest != null ? latest.cebPf : "-"} Min',
+            footerText: isMaduru
+                ? 'CEB P.F: ${latest != null ? latest.cebPf : "-"} Min'
+                : 'Generator Stop Duration',
           ),
         ),
       ],
     );
   }
 
-  Widget _whiteStatCard(String label, String value) {
+  Widget _plantDetailCard({
+    required String title,
+    required IconData icon,
+    required Color color,
+    required String mainValue,
+    required String subLabel,
+    required String footerText,
+  }) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade300),
+        color: color,
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [
+          BoxShadow(
+            color: color.withOpacity(0.28),
+            blurRadius: 8,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: TextStyle(color: Colors.grey.shade700, fontSize: 13, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 6),
+          Row(
+            children: [
+              Icon(icon, color: Colors.white70, size: 17),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  title,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 0.6,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
-              value,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Color(0xFF0A2540)),
+              mainValue,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+              ),
             ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            subLabel,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            footerText,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white70, fontSize: 11),
           ),
         ],
       ),
@@ -1050,7 +1117,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
               ),
               const SizedBox(width: 10),
               Text(
-                '(Scroll sideways using bar below or mouse drag)',
+                '(Use bottom bar to scroll sideways)',
                 style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
               ),
               const Spacer(),
