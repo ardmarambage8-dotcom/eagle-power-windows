@@ -180,10 +180,10 @@ class Record900 {
 class Record930 {
   final String plant;
   final String date;
-  final String controlRoom;
-  final String ceb;
-  final String reading1060;
-  final String timeVal;
+  final String controlRoom; // Control Room (Drop 09/10) or T1 (Maduru Oya)
+  final String ceb;         // CEB (Drop 09/10) or T2 (Maduru Oya)
+  final String reading1060; // 10.6.0 (Drop 10) or NDEP VA (Maduru Oya)
+  final String timeVal;     // Time (Drop 10) or CEB MWh (Maduru Oya)
   final int timestamp;
 
   Record930({
@@ -338,13 +338,15 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
         final m930 = <Record930>[];
         final mLogs = <ShiftLogItem>[];
 
+        // 1A. Parse Maduru Oya 9:00 AM (maduruoya/history & maduruoya/latest)
         if (root['maduruoya'] is Map) {
           final mo = Map<String, dynamic>.from(root['maduruoya']);
           if (mo['history'] is Map) {
             final hist = Map<String, dynamic>.from(mo['history']);
             hist.forEach((key, val) {
               if (val is Map) {
-                m900.add(_parseMaduruRecord(key, Map<String, dynamic>.from(val)));
+                final v = Map<String, dynamic>.from(val);
+                m900.add(_parseMaduruRecord(key, v));
               }
             });
           }
@@ -352,21 +354,6 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
             final latestMap = Map<String, dynamic>.from(mo['latest']);
             final dt = _pickVal(latestMap, ['updated_date', 'date'], fallback: 'Latest');
             m900.add(_parseMaduruRecord(dt, latestMap));
-          }
-          if (mo['readings_930'] is Map) {
-            final r930 = Map<String, dynamic>.from(mo['readings_930']);
-            r930.forEach((key, val) {
-              if (val is Map) {
-                final v = Map<String, dynamic>.from(val);
-                m930.add(Record930(
-                  plant: 'Maduru Oya',
-                  date: _pickVal(v, ['date'], fallback: key),
-                  controlRoom: _pickVal(v, ['control_room']),
-                  ceb: _pickVal(v, ['ceb']),
-                  timestamp: _pickTimestamp(v),
-                ));
-              }
-            });
           }
           if (mo['shift_logs'] is Map) {
             final logs = Map<String, dynamic>.from(mo['shift_logs']);
@@ -388,14 +375,51 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
           }
         }
 
+        // 1B. Parse Maduru Oya 9:30 AM from root['reading_930'] (history & latest)
+        if (root['reading_930'] is Map) {
+          final r930Node = Map<String, dynamic>.from(root['reading_930']);
+          if (r930Node['history'] is Map) {
+            final hist930 = Map<String, dynamic>.from(r930Node['history']);
+            hist930.forEach((key, val) {
+              if (val is Map) {
+                final v = Map<String, dynamic>.from(val);
+                m930.add(Record930(
+                  plant: 'Maduru Oya',
+                  date: _pickVal(v, ['updated_date', 'date'], fallback: key),
+                  controlRoom: _pickVal(v, ['t1']),
+                  ceb: _pickVal(v, ['t2']),
+                  reading1060: _pickVal(v, ['ndep_va']),
+                  timeVal: _pickVal(v, ['ceb_mwh']),
+                  timestamp: _pickTimestamp(v),
+                ));
+              }
+            });
+          }
+          if (m930.isEmpty && r930Node['latest'] is Map) {
+            final latest930 = Map<String, dynamic>.from(r930Node['latest']);
+            m930.add(Record930(
+              plant: 'Maduru Oya',
+              date: _pickVal(latest930, ['updated_date', 'date'], fallback: 'Latest'),
+              controlRoom: _pickVal(latest930, ['t1']),
+              ceb: _pickVal(latest930, ['t2']),
+              reading1060: _pickVal(latest930, ['ndep_va']),
+              timeVal: _pickVal(latest930, ['ceb_mwh']),
+              timestamp: _pickTimestamp(latest930),
+            ));
+          }
+        }
+
+        // 2. Parse Drop 09
         final d09_900 = _parsePlant900(root['drop_09'], 'Drop 09');
         final d09_930 = _parsePlant930(root['drop_09'], 'Drop 09');
         final d09Logs = _parsePlantLogs(root['drop_09'], 'Drop 09', 'drop_09/shift_logs');
 
+        // 3. Parse Drop 10
         final d10_900 = _parsePlant900(root['drop_10'], 'Drop 10');
         final d10_930 = _parsePlant930(root['drop_10'], 'Drop 10');
         final d10Logs = _parsePlantLogs(root['drop_10'], 'Drop 10', 'drop_10/shift_logs');
 
+        // Sort newest first
         m900.sort((a, b) => b.date.compareTo(a.date));
         d09_900.sort((a, b) => b.date.compareTo(a.date));
         d10_900.sort((a, b) => b.date.compareTo(a.date));
@@ -963,9 +987,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
     );
   }
 
-  // ==========================================
-  // PLANT SPECIFIC 3 COLORED CARDS (Maduru Oya / Drop 09 / Drop 10)
-  // ==========================================
+  // PLANT SPECIFIC 3 COLORED CARDS
   Widget _buildPlantSummaryCards() {
     final records = _getActive900Records();
     final latest = records.isNotEmpty ? records.first : null;
@@ -977,7 +999,6 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
 
     return Row(
       children: [
-        // Card 1: Power & Total Gen
         Expanded(
           child: _plantDetailCard(
             title: 'GENERATION & POWER',
@@ -989,7 +1010,6 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
           ),
         ),
         const SizedBox(width: 14),
-        // Card 2: Meter Readings
         Expanded(
           child: _plantDetailCard(
             title: 'METER READING',
@@ -1001,7 +1021,6 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
           ),
         ),
         const SizedBox(width: 14),
-        // Card 3: Operations / Reservoir / Stop
         Expanded(
           child: _plantDetailCard(
             title: isMaduru ? 'RESERVOIR & STOP' : 'CEB P.F & GEN STOP',
@@ -1199,9 +1218,10 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
     );
   }
 
-  // 9:30 AM READINGS TABLE (PLANT TABS ONLY)
+  // 9:30 AM READINGS TABLE
   Widget _build930TableCard() {
     final records = _getActive930Records();
+    final isMaduru = _selectedTab == 1;
     final isDrop10 = _selectedTab == 3;
 
     return Container(
@@ -1240,16 +1260,33 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
                             child: DataTable(
                               headingRowColor: WidgetStateProperty.all(const Color(0xFFF1F5F9)),
                               columnSpacing: 32,
-                              columns: [
-                                const DataColumn(label: Text('Date', style: TextStyle(fontWeight: FontWeight.bold))),
-                                const DataColumn(label: Text('Control Room', style: TextStyle(fontWeight: FontWeight.bold))),
-                                const DataColumn(label: Text('CEB', style: TextStyle(fontWeight: FontWeight.bold))),
-                                if (isDrop10) ...[
-                                  const DataColumn(label: Text('10.6.0', style: TextStyle(fontWeight: FontWeight.bold))),
-                                  const DataColumn(label: Text('Time', style: TextStyle(fontWeight: FontWeight.bold))),
-                                ],
-                              ],
+                              columns: isMaduru
+                                  ? const [
+                                      DataColumn(label: Text('Date', style: TextStyle(fontWeight: FontWeight.bold))),
+                                      DataColumn(label: Text('T1', style: TextStyle(fontWeight: FontWeight.bold))),
+                                      DataColumn(label: Text('T2', style: TextStyle(fontWeight: FontWeight.bold))),
+                                      DataColumn(label: Text('NDEP VA', style: TextStyle(fontWeight: FontWeight.bold))),
+                                      DataColumn(label: Text('CEB (MWh)', style: TextStyle(fontWeight: FontWeight.bold))),
+                                    ]
+                                  : [
+                                      const DataColumn(label: Text('Date', style: TextStyle(fontWeight: FontWeight.bold))),
+                                      const DataColumn(label: Text('Control Room', style: TextStyle(fontWeight: FontWeight.bold))),
+                                      const DataColumn(label: Text('CEB', style: TextStyle(fontWeight: FontWeight.bold))),
+                                      if (isDrop10) ...[
+                                        const DataColumn(label: Text('10.6.0', style: TextStyle(fontWeight: FontWeight.bold))),
+                                        const DataColumn(label: Text('Time', style: TextStyle(fontWeight: FontWeight.bold))),
+                                      ],
+                                    ],
                               rows: records.map((r) {
+                                if (isMaduru) {
+                                  return DataRow(cells: [
+                                    DataCell(Text(r.date, style: const TextStyle(fontWeight: FontWeight.w600))),
+                                    DataCell(Text(r.controlRoom)),
+                                    DataCell(Text(r.ceb)),
+                                    DataCell(Text(r.reading1060)),
+                                    DataCell(Text(r.timeVal, style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0D47A1)))),
+                                  ]);
+                                }
                                 return DataRow(cells: [
                                   DataCell(Text(r.date, style: const TextStyle(fontWeight: FontWeight.w600))),
                                   DataCell(Text(r.controlRoom)),
