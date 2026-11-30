@@ -38,7 +38,7 @@ jobs:
           $redPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(229, 57, 53), 12)
           $redPen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
           $redPen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
-          $pts = @(
+          [System.Drawing.PointF[]]$pts = @(
             (New-Object System.Drawing.PointF(110, 88)),
             (New-Object System.Drawing.PointF(128, 88)),
             (New-Object System.Drawing.PointF(142, 52)),
