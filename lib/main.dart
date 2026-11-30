@@ -147,7 +147,139 @@ class _EpLogoPainter extends CustomPainter {
 }
 
 // ==========================================
-// ANIMATED HOVER PLANT CARD WIDGET
+// ANIMATED SIDEBAR NAVIGATION CARD (NO ICONS, BOLD TEXT)
+// ==========================================
+class SidebarNavCard extends StatefulWidget {
+  final String title;
+  final String subtitle;
+  final Color accentColor;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  const SidebarNavCard({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.accentColor,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  @override
+  State<SidebarNavCard> createState() => _SidebarNavCardState();
+}
+
+class _SidebarNavCardState extends State<SidebarNavCard> {
+  bool _isHovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = widget.isSelected || _isHovered;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+          margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+          transform: _isHovered && !widget.isSelected
+              ? (Matrix4.identity()..translate(4.0, -2.0)..scale(1.02))
+              : (widget.isSelected
+                  ? (Matrix4.identity()..scale(1.02))
+                  : Matrix4.identity()),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: widget.isSelected
+                  ? [widget.accentColor, widget.accentColor.withOpacity(0.82)]
+                  : _isHovered
+                      ? [const Color(0xFF173A5E), const Color(0xFF1E4976)]
+                      : [const Color(0xFF102E4D), const Color(0xFF0D2844)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: widget.isSelected
+                  ? Colors.white
+                  : (_isHovered ? widget.accentColor : Colors.white12),
+              width: widget.isSelected ? 1.8 : 1.2,
+            ),
+            boxShadow: active
+                ? [
+                    BoxShadow(
+                      color: widget.accentColor.withOpacity(widget.isSelected ? 0.45 : 0.25),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ]
+                : [],
+          ),
+          child: Row(
+            children: [
+              // Left vertical accent indicator bar
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                width: 4,
+                height: active ? 28 : 18,
+                decoration: BoxDecoration(
+                  color: widget.isSelected ? Colors.white : widget.accentColor,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13.5,
+                        letterSpacing: 0.4,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      widget.subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: widget.isSelected ? Colors.white.withOpacity(0.9) : Colors.white54,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              AnimatedOpacity(
+                opacity: active ? 1.0 : 0.3,
+                duration: const Duration(milliseconds: 200),
+                child: const Icon(
+                  Icons.chevron_right_rounded,
+                  color: Colors.white,
+                  size: 18,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ==========================================
+// ANIMATED HOVER OVERVIEW PLANT CARD
 // ==========================================
 class AnimatedHoverPlantCard extends StatefulWidget {
   final String title;
@@ -525,7 +657,6 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
         final m930 = <Record930>[];
         final mLogs = <ShiftLogItem>[];
 
-        // 1A. Parse Sluice Maduruoya (maduruoya/history, latest, reading_930, shift_logs)
         if (root['maduruoya'] is Map) {
           final mo = Map<String, dynamic>.from(root['maduruoya']);
           if (mo['history'] is Map) {
@@ -566,18 +697,15 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
           }
         }
 
-        // 1B. Check root level reading_930
         if (m930.isEmpty) {
           _extractMaduru930Node(root['reading_930'], m930);
           _extractMaduru930Node(root['readings_930'], m930);
         }
 
-        // 2. Parse Drop 09
         final d09_900 = _parsePlant900(root['drop_09'], 'Drop 09');
         final d09_930 = _parsePlant930(root['drop_09'], 'Drop 09');
         final d09Logs = _parsePlantLogs(root['drop_09'], 'Drop 09', 'drop_09/shift_logs');
 
-        // 3. Parse Drop 10
         final d10_900 = _parsePlant900(root['drop_10'], 'Drop 10');
         final d10_930 = _parsePlant930(root['drop_10'], 'Drop 10');
         final d10Logs = _parsePlantLogs(root['drop_10'], 'Drop 10', 'drop_10/shift_logs');
@@ -733,6 +861,69 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
     }
   }
 
+  void _showAboutDialog() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            EpLogoWidget(size: 42),
+            SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'EAGLE POWER',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: Color(0xFF0A2540)),
+                  ),
+                  Text(
+                    'Master Operations Dashboard v1.0',
+                    style: TextStyle(fontSize: 11, color: Colors.grey),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        content: const Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Divider(),
+            SizedBox(height: 6),
+            Text(
+              'Centralized Hydro Power Monitoring System for:',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
+            SizedBox(height: 6),
+            Text('• Sluice Maduruoya Hydro Power Plant', style: TextStyle(fontSize: 12)),
+            Text('• Drop 09 Hydro Power Plant', style: TextStyle(fontSize: 12)),
+            Text('• Drop 10 Hydro Power Plant', style: TextStyle(fontSize: 12)),
+            SizedBox(height: 12),
+            Divider(),
+            SizedBox(height: 4),
+            Text(
+              'Developed by Aruna Ruwandipa',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF0D47A1)),
+            ),
+          ],
+        ),
+        actions: [
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF0A2540),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _exportCsv() async {
     final records = _getActive900Records();
     final buffer = StringBuffer();
@@ -814,41 +1005,100 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
       body: Row(
         children: [
           // ==========================================
-          // LEFT SIDEBAR NAVIGATION
+          // LEFT SIDEBAR NAVIGATION (4 ANIMATED CARDS + ABOUT)
           // ==========================================
           Container(
-            width: 220,
+            width: 235,
             color: const Color(0xFF0A2540),
             child: Column(
               children: [
-                const SizedBox(height: 24),
-                const EpLogoWidget(size: 74),
-                const SizedBox(height: 12),
+                const SizedBox(height: 22),
+                const EpLogoWidget(size: 72),
+                const SizedBox(height: 10),
                 const Text(
                   'EAGLE POWER',
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.2,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1.3,
                   ),
                 ),
                 const Text(
                   'Master Control',
-                  style: TextStyle(color: Colors.white60, fontSize: 12),
+                  style: TextStyle(color: Colors.white60, fontSize: 11.5),
                 ),
-                const SizedBox(height: 28),
-                _buildNavItem(0, Icons.dashboard_rounded, 'Overview'),
-                _buildNavItem(1, Icons.water, 'Sluice Maduruoya'),
-                _buildNavItem(2, Icons.bolt, 'Drop 09'),
-                _buildNavItem(3, Icons.electric_bolt, 'Drop 10'),
+                const SizedBox(height: 20),
+
+                // 4 Animated Professional Navigation Cards (No Lightning Icons)
+                SidebarNavCard(
+                  title: 'OVERVIEW',
+                  subtitle: 'All Plants Summary',
+                  accentColor: const Color(0xFF1976D2),
+                  isSelected: _selectedTab == 0,
+                  onTap: () => setState(() => _selectedTab = 0),
+                ),
+                SidebarNavCard(
+                  title: 'SLUICE MADURUOYA',
+                  subtitle: 'Main Hydro Station',
+                  accentColor: const Color(0xFF0288D1),
+                  isSelected: _selectedTab == 1,
+                  onTap: () => setState(() => _selectedTab = 1),
+                ),
+                SidebarNavCard(
+                  title: 'DROP 09',
+                  subtitle: 'Canal Hydro Unit 09',
+                  accentColor: const Color(0xFF0D47A1),
+                  isSelected: _selectedTab == 2,
+                  onTap: () => setState(() => _selectedTab = 2),
+                ),
+                SidebarNavCard(
+                  title: 'DROP 10',
+                  subtitle: 'Canal Hydro Unit 10',
+                  accentColor: const Color(0xFF00796B),
+                  isSelected: _selectedTab == 3,
+                  onTap: () => setState(() => _selectedTab = 3),
+                ),
+
                 const Spacer(),
                 Padding(
-                  padding: const EdgeInsets.all(14),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
                   child: Text(
-                    'Last Sync:\n$_lastSyncTime',
+                    'Last Sync: $_lastSyncTime',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white54, fontSize: 11),
+                    style: const TextStyle(color: Colors.white54, fontSize: 10.5),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                // Compact About Button at bottom of Sidebar
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 14, left: 16, right: 16),
+                  child: InkWell(
+                    onTap: _showAboutDialog,
+                    borderRadius: BorderRadius.circular(8),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.07),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.info_outline, color: Colors.white70, size: 14),
+                          SizedBox(width: 6),
+                          Text(
+                            'About',
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -990,38 +1240,6 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildNavItem(int index, IconData icon, String label) {
-    final isSelected = _selectedTab == index;
-    return InkWell(
-      onTap: () => setState(() => _selectedTab = index),
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-        decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFF1E4976) : Colors.transparent,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, color: isSelected ? Colors.lightBlueAccent : Colors.white70, size: 20),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                label,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: isSelected ? Colors.white : Colors.white70,
-                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                  fontSize: 14,
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -1221,7 +1439,6 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
                 ),
               ),
               const SizedBox(width: 8),
-              // Compact Date Filter Box (145px wide, 30px tall)
               SizedBox(
                 width: 145,
                 height: 30,
