@@ -1,0 +1,48 @@
+name: Build Windows Master Dashboard
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+
+      - name: Enable Windows Desktop & Create Project
+        shell: pwsh
+        run: |
+          flutter config --enable-windows-desktop
+          flutter create --platforms=windows --org com.eaglepower --project-name eagle_power_master .
+
+      - name: Set Custom App Icon if Available
+        shell: pwsh
+        run: |
+          $img = Get-ChildItem -Path . -Include *.png,*.jpg,*.jpeg -File | Select-Object -First 1
+          if ($img) {
+            Add-Type -AssemblyName System.Drawing
+            $bmp = [System.Drawing.Bitmap]::FromFile($img.FullName)
+            $resized = New-Object System.Drawing.Bitmap($bmp, 64, 64)
+            $icon = [System.Drawing.Icon]::FromHandle($resized.GetHicon())
+            $fs = New-Object System.IO.FileStream("windows/runner/resources/app_icon.ico", [System.IO.FileMode]::Create)
+            $icon.Save($fs)
+            $fs.Close()
+          }
+
+      - name: Get Dependencies
+        run: flutter pub get
+
+      - name: Build Windows Release
+        run: flutter build windows --release
+
+      - name: Upload Windows App Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EaglePower-Master-Windows
+          path: build/windows/x64/runner/Release/
