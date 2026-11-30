@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
@@ -12,6 +13,16 @@ void main() {
   runApp(const EaglePowerMasterApp());
 }
 
+// Enable mouse drag scrolling across Windows tables
+class AppScrollBehavior extends MaterialScrollBehavior {
+  @override
+  Set<PointerDeviceKind> get dragDevices => {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+      };
+}
+
 class EaglePowerMasterApp extends StatelessWidget {
   const EaglePowerMasterApp({super.key});
 
@@ -20,6 +31,7 @@ class EaglePowerMasterApp extends StatelessWidget {
     return MaterialApp(
       title: 'Eagle Power - Master Operations Dashboard',
       debugShowCheckedModeBanner: false,
+      scrollBehavior: AppScrollBehavior(),
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0D47A1)),
         useMaterial3: true,
@@ -148,6 +160,7 @@ class Record900 {
   final String genStop;
   final String powerDropKw;
   final String powerDropTime;
+  final String extraInfo;
   final int timestamp;
 
   Record900({
@@ -160,6 +173,7 @@ class Record900 {
     required this.genStop,
     required this.powerDropKw,
     required this.powerDropTime,
+    this.extraInfo = '-',
     required this.timestamp,
   });
 }
@@ -224,6 +238,12 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
   String _dateFilter = '';
   Timer? _autoRefreshTimer;
 
+  // Scroll controllers for visible horizontal & vertical scrollbars
+  final ScrollController _tableHorizontalController = ScrollController();
+  final ScrollController _tableVerticalController = ScrollController();
+  final ScrollController _table930HorizontalController = ScrollController();
+  final ScrollController _table930VerticalController = ScrollController();
+
   List<Record900> _maduru900 = [];
   List<Record900> _drop09_900 = [];
   List<Record900> _drop10_900 = [];
@@ -246,6 +266,10 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
   @override
   void dispose() {
     _autoRefreshTimer?.cancel();
+    _tableHorizontalController.dispose();
+    _tableVerticalController.dispose();
+    _table930HorizontalController.dispose();
+    _table930VerticalController.dispose();
     super.dispose();
   }
 
@@ -263,6 +287,39 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
     if (ts is int) return ts;
     if (ts is double) return ts.toInt();
     return 0;
+  }
+
+  Record900 _parseMaduruRecord(String key, Map<String, dynamic> v) {
+    final g1 = _pickVal(v, ['prev_cum_g1', 'meter_reading'], fallback: '');
+    final g2 = _pickVal(v, ['prev_cum_g2'], fallback: '');
+    String meterText = '-';
+    if (g1.isNotEmpty && g2.isNotEmpty) {
+      meterText = 'G1: $g1 | G2: $g2';
+    } else if (g1.isNotEmpty) {
+      meterText = g1;
+    }
+
+    final resLvl = _pickVal(v, ['res_level'], fallback: '');
+    final wDis = _pickVal(v, ['water_dis'], fallback: '');
+    final mDis = _pickVal(v, ['mahaweli_dis'], fallback: '');
+    final extraParts = <String>[];
+    if (resLvl.isNotEmpty) extraParts.add('Lvl: $resLvl');
+    if (wDis.isNotEmpty) extraParts.add('W.Dis: $wDis');
+    if (mDis.isNotEmpty) extraParts.add('Mah: $mDis');
+
+    return Record900(
+      plant: 'Maduru Oya',
+      date: _pickVal(v, ['date', 'Date'], fallback: key),
+      powerKw: _pickVal(v, ['power', 'power_kw', 'Power']),
+      meterReading: meterText,
+      totalGen: _pickVal(v, ['total_daily_gen', 'total_generation', 'generation']),
+      cebPf: _pickVal(v, ['ceb_pf', 'pf']),
+      genStop: _pickVal(v, ['gen_stop_min', 'generator_stop', 'gen_stop']),
+      powerDropKw: _pickVal(v, ['power_drop_kw', 'power_drop']),
+      powerDropTime: _pickVal(v, ['power_drop_min', 'power_drop_time']),
+      extraInfo: extraParts.isEmpty ? '-' : extraParts.join(' | '),
+      timestamp: _pickTimestamp(v),
+    );
   }
 
   Future<void> _fetchAllData({bool silent = false}) async {
@@ -290,36 +347,14 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
             final hist = Map<String, dynamic>.from(mo['history']);
             hist.forEach((key, val) {
               if (val is Map) {
-                final v = Map<String, dynamic>.from(val);
-                m900.add(Record900(
-                  plant: 'Maduru Oya',
-                  date: _pickVal(v, ['date', 'Date'], fallback: key),
-                  powerKw: _pickVal(v, ['power_kw', 'power', 'Power', 'active_power']),
-                  meterReading: _pickVal(v, ['meter_reading', 'meter', 'MeterReading']),
-                  totalGen: _pickVal(v, ['total_generation', 'generation', 'total_gen', 'TotalGeneration']),
-                  cebPf: _pickVal(v, ['ceb_pf', 'pf', 'power_factor']),
-                  genStop: _pickVal(v, ['generator_stop', 'gen_stop', 'stop_time']),
-                  powerDropKw: _pickVal(v, ['power_drop_kw', 'power_drop']),
-                  powerDropTime: _pickVal(v, ['power_drop_time', 'drop_time']),
-                  timestamp: _pickTimestamp(v),
-                ));
+                m900.add(_parseMaduruRecord(key, Map<String, dynamic>.from(val)));
               }
             });
           }
           if (m900.isEmpty && mo['latest'] is Map) {
-            final v = Map<String, dynamic>.from(mo['latest']);
-            m900.add(Record900(
-              plant: 'Maduru Oya',
-              date: _pickVal(v, ['date', 'Date'], fallback: 'Latest'),
-              powerKw: _pickVal(v, ['power_kw', 'power', 'Power', 'active_power']),
-              meterReading: _pickVal(v, ['meter_reading', 'meter', 'MeterReading']),
-              totalGen: _pickVal(v, ['total_generation', 'generation', 'total_gen', 'TotalGeneration']),
-              cebPf: _pickVal(v, ['ceb_pf', 'pf', 'power_factor']),
-              genStop: _pickVal(v, ['generator_stop', 'gen_stop', 'stop_time']),
-              powerDropKw: _pickVal(v, ['power_drop_kw', 'power_drop']),
-              powerDropTime: _pickVal(v, ['power_drop_time', 'drop_time']),
-              timestamp: _pickTimestamp(v),
-            ));
+            final latestMap = Map<String, dynamic>.from(mo['latest']);
+            final dt = _pickVal(latestMap, ['updated_date', 'date'], fallback: 'Latest');
+            m900.add(_parseMaduruRecord(dt, latestMap));
           }
           if (mo['readings_930'] is Map) {
             final r930 = Map<String, dynamic>.from(mo['readings_930']);
@@ -366,7 +401,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
         final d10_930 = _parsePlant930(root['drop_10'], 'Drop 10');
         final d10Logs = _parsePlantLogs(root['drop_10'], 'Drop 10', 'drop_10/shift_logs');
 
-        // Sort everything newest first
+        // Sort newest first
         m900.sort((a, b) => b.date.compareTo(a.date));
         d09_900.sort((a, b) => b.date.compareTo(a.date));
         d10_900.sort((a, b) => b.date.compareTo(a.date));
@@ -521,11 +556,11 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
   Future<void> _exportCsv() async {
     final records = _getActive900Records();
     final buffer = StringBuffer();
-    buffer.writeln('Date,Plant,Power (kW),Meter Reading,Total Gen (MWh),CEB P.F (Min),Gen Stop (Min),Power Drop (kW),Power Drop Time (Min)');
+    buffer.writeln('Date,Plant,Power (kW),Meter Reading,Total Gen (MWh),CEB P.F (Min),Gen Stop (Min),Power Drop (kW),Drop Time (Min),Additional Info');
 
     for (final r in records) {
       buffer.writeln(
-          '"${r.date}","${r.plant}","${r.powerKw}","${r.meterReading}","${r.totalGen}","${r.cebPf}","${r.genStop}","${r.powerDropKw}","${r.powerDropTime}"');
+          '"${r.date}","${r.plant}","${r.powerKw}","${r.meterReading}","${r.totalGen}","${r.cebPf}","${r.genStop}","${r.powerDropKw}","${r.powerDropTime}","${r.extraInfo}"');
     }
 
     try {
@@ -602,7 +637,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
           // LEFT SIDEBAR NAVIGATION
           // ==========================================
           Container(
-            width: 220,
+            width: 210,
             color: const Color(0xFF0A2540),
             child: Column(
               children: [
@@ -648,8 +683,8 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
               children: [
                 // TOP HEADER BAR
                 Container(
-                  height: 68,
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  height: 66,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     boxShadow: [
@@ -662,18 +697,21 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
                   ),
                   child: Row(
                     children: [
-                      Text(
-                        titles[_selectedTab],
-                        style: const TextStyle(
-                          fontSize: 19,
-                          fontWeight: FontWeight.w800,
-                          color: Color(0xFF0A2540),
+                      Expanded(
+                        child: Text(
+                          titles[_selectedTab],
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0A2540),
+                          ),
                         ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 10),
                       // Live Status Indicator
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                         decoration: BoxDecoration(
                           color: _isConnected ? Colors.green.shade50 : Colors.red.shade50,
                           borderRadius: BorderRadius.circular(20),
@@ -685,14 +723,14 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
                           children: [
                             Icon(
                               Icons.circle,
-                              size: 11,
+                              size: 10,
                               color: _isConnected ? Colors.green : Colors.red,
                             ),
                             const SizedBox(width: 6),
                             Text(
-                              _isConnected ? 'LIVE CONNECTED' : 'OFFLINE / RETRYING',
+                              _isConnected ? 'LIVE CONNECTED' : 'OFFLINE',
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: 11,
                                 fontWeight: FontWeight.bold,
                                 color: _isConnected ? Colors.green.shade800 : Colors.red.shade800,
                               ),
@@ -700,19 +738,19 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
                           ],
                         ),
                       ),
-                      const SizedBox(width: 14),
+                      const SizedBox(width: 10),
                       OutlinedButton.icon(
-                        icon: const Icon(Icons.table_view, size: 18, color: Colors.green),
-                        label: const Text('Export to Excel (CSV)'),
+                        icon: const Icon(Icons.table_view, size: 17, color: Colors.green),
+                        label: const Text('Export CSV'),
                         onPressed: _exportCsv,
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       ElevatedButton.icon(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF0D47A1),
                           foregroundColor: Colors.white,
                         ),
-                        icon: const Icon(Icons.refresh, size: 18),
+                        icon: const Icon(Icons.refresh, size: 17),
                         label: const Text('Refresh'),
                         onPressed: () => _fetchAllData(),
                       ),
@@ -725,7 +763,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
                   child: _isLoading
                       ? const Center(child: CircularProgressIndicator())
                       : Padding(
-                          padding: const EdgeInsets.all(20),
+                          padding: const EdgeInsets.all(18),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -737,7 +775,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
                                     _selectedTab == 0
                                         ? _buildOverviewCards()
                                         : _buildPlantSummaryCards(),
-                                    const SizedBox(height: 18),
+                                    const SizedBox(height: 16),
                                     Expanded(
                                       child: _selectedTab == 0
                                           ? _build900TableCard(showPlantCol: true)
@@ -747,7 +785,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
                                                   flex: 3,
                                                   child: _build900TableCard(showPlantCol: false),
                                                 ),
-                                                const SizedBox(height: 14),
+                                                const SizedBox(height: 12),
                                                 Expanded(
                                                   flex: 2,
                                                   child: _build930TableCard(),
@@ -758,7 +796,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
                                   ],
                                 ),
                               ),
-                              const SizedBox(width: 18),
+                              const SizedBox(width: 16),
 
                               // RIGHT PANEL: SHIFT LOGS & FAULT ALERTS
                               Expanded(
@@ -820,11 +858,11 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
             color: const Color(0xFF0288D1),
             gen: moLatest != null ? '${moLatest.totalGen} MWh' : '-- MWh',
             power: moLatest != null ? '${moLatest.powerKw} kW' : '-- kW',
-            subText: moLatest != null ? 'Date: ${moLatest.date}' : 'No records yet',
+            subText: moLatest != null ? 'Date: ${moLatest.date} (${moLatest.extraInfo})' : 'No records yet',
             onTap: () => setState(() => _selectedTab = 1),
           ),
         ),
-        const SizedBox(width: 16),
+        const SizedBox(width: 14),
         Expanded(
           child: _plantCard(
             title: 'DROP 09',
@@ -835,7 +873,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
             onTap: () => setState(() => _selectedTab = 2),
           ),
         ),
-        const SizedBox(width: 16),
+        const SizedBox(width: 14),
         Expanded(
           child: _plantCard(
             title: 'DROP 10',
@@ -862,7 +900,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
       onTap: onTap,
       borderRadius: BorderRadius.circular(14),
       child: Container(
-        padding: const EdgeInsets.all(18),
+        padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: color,
           borderRadius: BorderRadius.circular(14),
@@ -883,7 +921,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
                   title,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 16,
+                    fontSize: 15,
                     fontWeight: FontWeight.bold,
                     letterSpacing: 0.8,
                   ),
@@ -892,7 +930,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
                 const Icon(Icons.open_in_new, color: Colors.white70, size: 16),
               ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
@@ -901,26 +939,31 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
                     children: [
                       const Text('9:00 Total Gen', style: TextStyle(color: Colors.white70, fontSize: 12)),
                       const SizedBox(height: 2),
-                      Text(gen, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+                      Text(gen, style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800)),
                     ],
                   ),
                 ),
-                Container(width: 1, height: 36, color: Colors.white24),
-                const SizedBox(width: 14),
+                Container(width: 1, height: 34, color: Colors.white24),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text('Power', style: TextStyle(color: Colors.white70, fontSize: 12)),
                       const SizedBox(height: 2),
-                      Text(power, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+                      Text(power, style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800)),
                     ],
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 10),
-            Text(subText, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+            const SizedBox(height: 8),
+            Text(
+              subText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white70, fontSize: 11),
+            ),
           ],
         ),
       ),
@@ -940,17 +983,17 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
             latest != null ? '${latest.powerKw} kW' : '-- kW',
           ),
         ),
-        const SizedBox(width: 16),
+        const SizedBox(width: 14),
         Expanded(
           child: _whiteStatCard(
-            "Latest Meter Reading",
+            'Latest Meter Reading',
             latest != null ? latest.meterReading : '--',
           ),
         ),
-        const SizedBox(width: 16),
+        const SizedBox(width: 14),
         Expanded(
           child: _whiteStatCard(
-            "9:00 AM Total Gen",
+            '9:00 AM Total Gen',
             latest != null ? '${latest.totalGen} MWh' : '-- MWh',
           ),
         ),
@@ -960,7 +1003,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
 
   Widget _whiteStatCard(String label, String value) {
     return Container(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
@@ -970,23 +1013,27 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(label, style: TextStyle(color: Colors.grey.shade700, fontSize: 13, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Color(0xFF0A2540)),
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Color(0xFF0A2540)),
+            ),
           ),
         ],
       ),
     );
   }
 
-  // 9:00 AM GENERATION TABLE
+  // 9:00 AM GENERATION TABLE WITH VISIBLE SCROLLBARS
   Widget _build900TableCard({required bool showPlantCol}) {
     final records = _getActive900Records();
     final plantLabel = ['All Plants', 'Maduru Oya', 'Drop 09', 'Drop 10'][_selectedTab];
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
@@ -999,17 +1046,22 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
             children: [
               Text(
                 '9:00 AM Generation Records ($plantLabel)',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0A2540)),
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0A2540)),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                '(Scroll sideways using bar below or mouse drag)',
+                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
               ),
               const Spacer(),
               SizedBox(
-                width: 220,
-                height: 36,
+                width: 210,
+                height: 34,
                 child: TextField(
                   onChanged: (v) => setState(() => _dateFilter = v),
                   decoration: InputDecoration(
-                    hintText: 'Filter by Date (2026/11...)',
-                    prefixIcon: const Icon(Icons.search, size: 18),
+                    hintText: 'Filter by Date (2026-11...)',
+                    prefixIcon: const Icon(Icons.search, size: 17),
                     contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 10),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   ),
@@ -1017,42 +1069,60 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Expanded(
             child: records.isEmpty
                 ? const Center(child: Text('No 9:00 AM records found.'))
-                : SingleChildScrollView(
-                    scrollDirection: Axis.vertical,
+                : Scrollbar(
+                    controller: _tableVerticalController,
+                    thumbVisibility: true,
+                    trackVisibility: true,
                     child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: DataTable(
-                        headingRowColor: WidgetStateProperty.all(const Color(0xFFF1F5F9)),
-                        columnSpacing: 22,
-                        columns: [
-                          const DataColumn(label: Text('Date', style: TextStyle(fontWeight: FontWeight.bold))),
-                          if (showPlantCol)
-                            const DataColumn(label: Text('Plant', style: TextStyle(fontWeight: FontWeight.bold))),
-                          const DataColumn(label: Text('Power (kW)', style: TextStyle(fontWeight: FontWeight.bold))),
-                          const DataColumn(label: Text('Meter Reading', style: TextStyle(fontWeight: FontWeight.bold))),
-                          const DataColumn(label: Text('Total Gen (MWh)', style: TextStyle(fontWeight: FontWeight.bold))),
-                          const DataColumn(label: Text('CEB P.F (Min)', style: TextStyle(fontWeight: FontWeight.bold))),
-                          const DataColumn(label: Text('Gen Stop (Min)', style: TextStyle(fontWeight: FontWeight.bold))),
-                          const DataColumn(label: Text('Power Drop (kW)', style: TextStyle(fontWeight: FontWeight.bold))),
-                          const DataColumn(label: Text('Drop Time (Min)', style: TextStyle(fontWeight: FontWeight.bold))),
-                        ],
-                        rows: records.map((r) {
-                          return DataRow(cells: [
-                            DataCell(Text(r.date, style: const TextStyle(fontWeight: FontWeight.w600))),
-                            if (showPlantCol) DataCell(Text(r.plant)),
-                            DataCell(Text(r.powerKw)),
-                            DataCell(Text(r.meterReading)),
-                            DataCell(Text(r.totalGen, style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0D47A1)))),
-                            DataCell(Text(r.cebPf)),
-                            DataCell(Text(r.genStop)),
-                            DataCell(Text(r.powerDropKw)),
-                            DataCell(Text(r.powerDropTime)),
-                          ]);
-                        }).toList(),
+                      controller: _tableVerticalController,
+                      scrollDirection: Axis.vertical,
+                      child: Scrollbar(
+                        controller: _tableHorizontalController,
+                        thumbVisibility: true,
+                        trackVisibility: true,
+                        notificationPredicate: (notif) => notif.depth == 0,
+                        child: SingleChildScrollView(
+                          controller: _tableHorizontalController,
+                          scrollDirection: Axis.horizontal,
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 14),
+                            child: DataTable(
+                              headingRowColor: WidgetStateProperty.all(const Color(0xFFF1F5F9)),
+                              columnSpacing: 22,
+                              columns: [
+                                const DataColumn(label: Text('Date', style: TextStyle(fontWeight: FontWeight.bold))),
+                                if (showPlantCol)
+                                  const DataColumn(label: Text('Plant', style: TextStyle(fontWeight: FontWeight.bold))),
+                                const DataColumn(label: Text('Power (kW)', style: TextStyle(fontWeight: FontWeight.bold))),
+                                const DataColumn(label: Text('Meter Reading', style: TextStyle(fontWeight: FontWeight.bold))),
+                                const DataColumn(label: Text('Total Gen (MWh)', style: TextStyle(fontWeight: FontWeight.bold))),
+                                const DataColumn(label: Text('CEB P.F (Min)', style: TextStyle(fontWeight: FontWeight.bold))),
+                                const DataColumn(label: Text('Gen Stop (Min)', style: TextStyle(fontWeight: FontWeight.bold))),
+                                const DataColumn(label: Text('Power Drop (kW)', style: TextStyle(fontWeight: FontWeight.bold))),
+                                const DataColumn(label: Text('Drop Time (Min)', style: TextStyle(fontWeight: FontWeight.bold))),
+                                const DataColumn(label: Text('Reservoir / Dis', style: TextStyle(fontWeight: FontWeight.bold))),
+                              ],
+                              rows: records.map((r) {
+                                return DataRow(cells: [
+                                  DataCell(Text(r.date, style: const TextStyle(fontWeight: FontWeight.w600))),
+                                  if (showPlantCol) DataCell(Text(r.plant)),
+                                  DataCell(Text(r.powerKw)),
+                                  DataCell(Text(r.meterReading)),
+                                  DataCell(Text(r.totalGen, style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0D47A1)))),
+                                  DataCell(Text(r.cebPf)),
+                                  DataCell(Text(r.genStop)),
+                                  DataCell(Text(r.powerDropKw)),
+                                  DataCell(Text(r.powerDropTime)),
+                                  DataCell(Text(r.extraInfo)),
+                                ]);
+                              }).toList(),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -1068,7 +1138,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
     final isDrop10 = _selectedTab == 3;
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
@@ -1079,39 +1149,53 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
         children: [
           const Text(
             '9:30 AM Readings',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0A2540)),
+            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0A2540)),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 8),
           Expanded(
             child: records.isEmpty
                 ? const Center(child: Text('No 9:30 AM readings recorded yet.'))
-                : SingleChildScrollView(
-                    scrollDirection: Axis.vertical,
+                : Scrollbar(
+                    controller: _table930VerticalController,
+                    thumbVisibility: true,
                     child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: DataTable(
-                        headingRowColor: WidgetStateProperty.all(const Color(0xFFF1F5F9)),
-                        columnSpacing: 32,
-                        columns: [
-                          const DataColumn(label: Text('Date', style: TextStyle(fontWeight: FontWeight.bold))),
-                          const DataColumn(label: Text('Control Room', style: TextStyle(fontWeight: FontWeight.bold))),
-                          const DataColumn(label: Text('CEB', style: TextStyle(fontWeight: FontWeight.bold))),
-                          if (isDrop10) ...[
-                            const DataColumn(label: Text('10.6.0', style: TextStyle(fontWeight: FontWeight.bold))),
-                            const DataColumn(label: Text('Time', style: TextStyle(fontWeight: FontWeight.bold))),
-                          ],
-                        ],
-                        rows: records.map((r) {
-                          return DataRow(cells: [
-                            DataCell(Text(r.date, style: const TextStyle(fontWeight: FontWeight.w600))),
-                            DataCell(Text(r.controlRoom)),
-                            DataCell(Text(r.ceb)),
-                            if (isDrop10) ...[
-                              DataCell(Text(r.reading1060)),
-                              DataCell(Text(r.timeVal)),
-                            ],
-                          ]);
-                        }).toList(),
+                      controller: _table930VerticalController,
+                      scrollDirection: Axis.vertical,
+                      child: Scrollbar(
+                        controller: _table930HorizontalController,
+                        thumbVisibility: true,
+                        notificationPredicate: (notif) => notif.depth == 0,
+                        child: SingleChildScrollView(
+                          controller: _table930HorizontalController,
+                          scrollDirection: Axis.horizontal,
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: DataTable(
+                              headingRowColor: WidgetStateProperty.all(const Color(0xFFF1F5F9)),
+                              columnSpacing: 32,
+                              columns: [
+                                const DataColumn(label: Text('Date', style: TextStyle(fontWeight: FontWeight.bold))),
+                                const DataColumn(label: Text('Control Room', style: TextStyle(fontWeight: FontWeight.bold))),
+                                const DataColumn(label: Text('CEB', style: TextStyle(fontWeight: FontWeight.bold))),
+                                if (isDrop10) ...[
+                                  const DataColumn(label: Text('10.6.0', style: TextStyle(fontWeight: FontWeight.bold))),
+                                  const DataColumn(label: Text('Time', style: TextStyle(fontWeight: FontWeight.bold))),
+                                ],
+                              ],
+                              rows: records.map((r) {
+                                return DataRow(cells: [
+                                  DataCell(Text(r.date, style: const TextStyle(fontWeight: FontWeight.w600))),
+                                  DataCell(Text(r.controlRoom)),
+                                  DataCell(Text(r.ceb)),
+                                  if (isDrop10) ...[
+                                    DataCell(Text(r.reading1060)),
+                                    DataCell(Text(r.timeVal)),
+                                  ],
+                                ]);
+                              }).toList(),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -1126,7 +1210,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
     final logs = _getActiveLogs();
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
@@ -1139,13 +1223,16 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
             children: [
               Icon(Icons.assignment_late, color: Color(0xFF0A2540), size: 20),
               SizedBox(width: 8),
-              Text(
-                'SHIFT LOGS & FAULT ALERTS',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0A2540)),
+              Expanded(
+                child: Text(
+                  'SHIFT LOGS & FAULT ALERTS',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF0A2540)),
+                ),
               ),
             ],
           ),
-          const Divider(height: 20),
+          const Divider(height: 18),
           Expanded(
             child: logs.isEmpty
                 ? const Center(child: Text('No Shift Logs or Fault Alerts.'))
