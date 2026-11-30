@@ -1,0 +1,1216 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:intl/intl.dart';
+
+const String kFirebaseBaseUrl =
+    'https://eagle-power-maduruoya-default-rtdb.asia-southeast1.firebasedatabase.app';
+
+void main() {
+  runApp(const EaglePowerMasterApp());
+}
+
+class EaglePowerMasterApp extends StatelessWidget {
+  const EaglePowerMasterApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Eagle Power - Master Operations Dashboard',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0D47A1)),
+        useMaterial3: true,
+        scaffoldBackgroundColor: const Color(0xFFF0F4F8),
+        fontFamily: 'Segoe UI',
+      ),
+      home: const MasterDashboardScreen(),
+    );
+  }
+}
+
+// ==========================================
+// CUSTOM EP (EAGLE POWER) LOGO WIDGET
+// ==========================================
+class EpLogoWidget extends StatelessWidget {
+  final double size;
+  final String? badge;
+
+  const EpLogoWidget({super.key, this.size = 48, this.badge});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(size * 0.22),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.18),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          CustomPaint(
+            size: Size(size * 0.72, badge != null ? size * 0.50 : size * 0.65),
+            painter: _EpLogoPainter(),
+          ),
+          if (badge != null)
+            Text(
+              badge!,
+              style: TextStyle(
+                fontSize: size * 0.22,
+                fontWeight: FontWeight.w900,
+                color: const Color(0xFF0D47A1),
+                height: 1.0,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EpLogoPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    final redPaint = Paint()
+      ..color = const Color(0xFFE53935)
+      ..strokeWidth = size.width * 0.055
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+
+    final wavePath = Path();
+    wavePath.moveTo(w * 0.44, h * 0.35);
+    wavePath.lineTo(w * 0.50, h * 0.35);
+    wavePath.lineTo(w * 0.56, h * 0.20);
+    wavePath.lineTo(w * 0.62, h * 0.40);
+    wavePath.lineTo(w * 0.68, h * 0.08);
+    wavePath.lineTo(w * 0.74, h * 0.42);
+    wavePath.lineTo(w * 0.80, h * 0.15);
+    wavePath.lineTo(w * 0.88, h * 0.35);
+    canvas.drawPath(wavePath, redPaint);
+
+    final bluePaint = Paint()
+      ..color = const Color(0xFF29B6F6)
+      ..strokeWidth = size.width * 0.11
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+
+    final eRect = Rect.fromLTWH(w * 0.14, h * 0.18, w * 0.44, h * 0.68);
+    canvas.drawArc(eRect, 1.74, 2.8, false, bluePaint);
+    canvas.drawLine(
+      Offset(w * 0.16, h * 0.52),
+      Offset(w * 0.46, h * 0.52),
+      bluePaint,
+    );
+
+    final greenPaint = Paint()
+      ..color = const Color(0xFF2E7D32)
+      ..strokeWidth = size.width * 0.11
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+
+    final pRect = Rect.fromLTWH(w * 0.48, h * 0.36, w * 0.30, h * 0.36);
+    canvas.drawArc(pRect, 0, 3.14159 * 2, false, greenPaint);
+    canvas.drawLine(
+      Offset(w * 0.48, h * 0.54),
+      Offset(w * 0.48, h * 0.92),
+      greenPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+// ==========================================
+// DATA MODELS
+// ==========================================
+class Record900 {
+  final String plant;
+  final String date;
+  final String powerKw;
+  final String meterReading;
+  final String totalGen;
+  final String cebPf;
+  final String genStop;
+  final String powerDropKw;
+  final String powerDropTime;
+  final int timestamp;
+
+  Record900({
+    required this.plant,
+    required this.date,
+    required this.powerKw,
+    required this.meterReading,
+    required this.totalGen,
+    required this.cebPf,
+    required this.genStop,
+    required this.powerDropKw,
+    required this.powerDropTime,
+    required this.timestamp,
+  });
+}
+
+class Record930 {
+  final String plant;
+  final String date;
+  final String controlRoom;
+  final String ceb;
+  final String reading1060;
+  final String timeVal;
+  final int timestamp;
+
+  Record930({
+    required this.plant,
+    required this.date,
+    required this.controlRoom,
+    required this.ceb,
+    this.reading1060 = '-',
+    this.timeVal = '-',
+    required this.timestamp,
+  });
+}
+
+class ShiftLogItem {
+  final String id;
+  final String plant;
+  final String dbPath;
+  final String operatorName;
+  final String type;
+  final String note;
+  final String time;
+  final int timestamp;
+
+  ShiftLogItem({
+    required this.id,
+    required this.plant,
+    required this.dbPath,
+    required this.operatorName,
+    required this.type,
+    required this.note,
+    required this.time,
+    required this.timestamp,
+  });
+}
+
+// ==========================================
+// MAIN MASTER DASHBOARD SCREEN
+// ==========================================
+class MasterDashboardScreen extends StatefulWidget {
+  const MasterDashboardScreen({super.key});
+
+  @override
+  State<MasterDashboardScreen> createState() => _MasterDashboardScreenState();
+}
+
+class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
+  int _selectedTab = 0; // 0: Overview, 1: Maduru Oya, 2: Drop 09, 3: Drop 10
+  bool _isConnected = false;
+  bool _isLoading = true;
+  String _lastSyncTime = '--:--:--';
+  String _dateFilter = '';
+  Timer? _autoRefreshTimer;
+
+  List<Record900> _maduru900 = [];
+  List<Record900> _drop09_900 = [];
+  List<Record900> _drop10_900 = [];
+
+  List<Record930> _maduru930 = [];
+  List<Record930> _drop09_930 = [];
+  List<Record930> _drop10_930 = [];
+
+  List<ShiftLogItem> _allLogs = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchAllData();
+    _autoRefreshTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      _fetchAllData(silent: true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _autoRefreshTimer?.cancel();
+    super.dispose();
+  }
+
+  String _pickVal(Map<String, dynamic> m, List<String> keys, {String fallback = '-'}) {
+    for (final k in keys) {
+      if (m[k] != null && m[k].toString().trim().isNotEmpty) {
+        return m[k].toString().trim();
+      }
+    }
+    return fallback;
+  }
+
+  int _pickTimestamp(Map<String, dynamic> m) {
+    final ts = m['timestamp'];
+    if (ts is int) return ts;
+    if (ts is double) return ts.toInt();
+    return 0;
+  }
+
+  Future<void> _fetchAllData({bool silent = false}) async {
+    if (!silent) {
+      setState(() => _isLoading = true);
+    }
+
+    try {
+      final res = await http
+          .get(Uri.parse('$kFirebaseBaseUrl/.json'))
+          .timeout(const Duration(seconds: 12));
+
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body);
+        final root = decoded is Map ? Map<String, dynamic>.from(decoded) : <String, dynamic>{};
+
+        // 1. Parse Maduru Oya (maduruoya/history & maduruoya/latest)
+        final m900 = <Record900>[];
+        final m930 = <Record930>[];
+        final mLogs = <ShiftLogItem>[];
+
+        if (root['maduruoya'] is Map) {
+          final mo = Map<String, dynamic>.from(root['maduruoya']);
+          if (mo['history'] is Map) {
+            final hist = Map<String, dynamic>.from(mo['history']);
+            hist.forEach((key, val) {
+              if (val is Map) {
+                final v = Map<String, dynamic>.from(val);
+                m900.add(Record900(
+                  plant: 'Maduru Oya',
+                  date: _pickVal(v, ['date', 'Date'], fallback: key),
+                  powerKw: _pickVal(v, ['power_kw', 'power', 'Power', 'active_power']),
+                  meterReading: _pickVal(v, ['meter_reading', 'meter', 'MeterReading']),
+                  totalGen: _pickVal(v, ['total_generation', 'generation', 'total_gen', 'TotalGeneration']),
+                  cebPf: _pickVal(v, ['ceb_pf', 'pf', 'power_factor']),
+                  genStop: _pickVal(v, ['generator_stop', 'gen_stop', 'stop_time']),
+                  powerDropKw: _pickVal(v, ['power_drop_kw', 'power_drop']),
+                  powerDropTime: _pickVal(v, ['power_drop_time', 'drop_time']),
+                  timestamp: _pickTimestamp(v),
+                ));
+              }
+            });
+          }
+          if (m900.isEmpty && mo['latest'] is Map) {
+            final v = Map<String, dynamic>.from(mo['latest']);
+            m900.add(Record900(
+              plant: 'Maduru Oya',
+              date: _pickVal(v, ['date', 'Date'], fallback: 'Latest'),
+              powerKw: _pickVal(v, ['power_kw', 'power', 'Power', 'active_power']),
+              meterReading: _pickVal(v, ['meter_reading', 'meter', 'MeterReading']),
+              totalGen: _pickVal(v, ['total_generation', 'generation', 'total_gen', 'TotalGeneration']),
+              cebPf: _pickVal(v, ['ceb_pf', 'pf', 'power_factor']),
+              genStop: _pickVal(v, ['generator_stop', 'gen_stop', 'stop_time']),
+              powerDropKw: _pickVal(v, ['power_drop_kw', 'power_drop']),
+              powerDropTime: _pickVal(v, ['power_drop_time', 'drop_time']),
+              timestamp: _pickTimestamp(v),
+            ));
+          }
+          if (mo['readings_930'] is Map) {
+            final r930 = Map<String, dynamic>.from(mo['readings_930']);
+            r930.forEach((key, val) {
+              if (val is Map) {
+                final v = Map<String, dynamic>.from(val);
+                m930.add(Record930(
+                  plant: 'Maduru Oya',
+                  date: _pickVal(v, ['date'], fallback: key),
+                  controlRoom: _pickVal(v, ['control_room']),
+                  ceb: _pickVal(v, ['ceb']),
+                  timestamp: _pickTimestamp(v),
+                ));
+              }
+            });
+          }
+          if (mo['shift_logs'] is Map) {
+            final logs = Map<String, dynamic>.from(mo['shift_logs']);
+            logs.forEach((key, val) {
+              if (val is Map) {
+                final v = Map<String, dynamic>.from(val);
+                mLogs.add(ShiftLogItem(
+                  id: key,
+                  plant: 'Maduru Oya',
+                  dbPath: 'maduruoya/shift_logs/$key',
+                  operatorName: _pickVal(v, ['operator'], fallback: 'Operator'),
+                  type: _pickVal(v, ['type'], fallback: 'Normal Shift Note'),
+                  note: _pickVal(v, ['note'], fallback: ''),
+                  time: _pickVal(v, ['time'], fallback: ''),
+                  timestamp: _pickTimestamp(v),
+                ));
+              }
+            });
+          }
+        }
+
+        // 2. Parse Drop 09
+        final d09_900 = _parsePlant900(root['drop_09'], 'Drop 09');
+        final d09_930 = _parsePlant930(root['drop_09'], 'Drop 09');
+        final d09Logs = _parsePlantLogs(root['drop_09'], 'Drop 09', 'drop_09/shift_logs');
+
+        // 3. Parse Drop 10
+        final d10_900 = _parsePlant900(root['drop_10'], 'Drop 10');
+        final d10_930 = _parsePlant930(root['drop_10'], 'Drop 10');
+        final d10Logs = _parsePlantLogs(root['drop_10'], 'Drop 10', 'drop_10/shift_logs');
+
+        // Sort everything newest first
+        m900.sort((a, b) => b.date.compareTo(a.date));
+        d09_900.sort((a, b) => b.date.compareTo(a.date));
+        d10_900.sort((a, b) => b.date.compareTo(a.date));
+
+        m930.sort((a, b) => b.date.compareTo(a.date));
+        d09_930.sort((a, b) => b.date.compareTo(a.date));
+        d10_930.sort((a, b) => b.date.compareTo(a.date));
+
+        final combinedLogs = [...mLogs, ...d09Logs, ...d10Logs];
+        combinedLogs.sort((a, b) => b.timestamp.compareTo(a.timestamp));
+
+        if (mounted) {
+          setState(() {
+            _maduru900 = m900;
+            _drop09_900 = d09_900;
+            _drop10_900 = d10_900;
+            _maduru930 = m930;
+            _drop09_930 = d09_930;
+            _drop10_930 = d10_930;
+            _allLogs = combinedLogs;
+            _isConnected = true;
+            _isLoading = false;
+            _lastSyncTime = DateFormat('hh:mm:ss a').format(DateTime.now());
+          });
+        }
+      } else {
+        if (mounted) {
+          setState(() {
+            _isConnected = false;
+            _isLoading = false;
+          });
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isConnected = false;
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  List<Record900> _parsePlant900(dynamic node, String plantName) {
+    final list = <Record900>[];
+    if (node is Map && node['readings_900'] is Map) {
+      final rMap = Map<String, dynamic>.from(node['readings_900']);
+      rMap.forEach((key, val) {
+        if (val is Map) {
+          final v = Map<String, dynamic>.from(val);
+          list.add(Record900(
+            plant: plantName,
+            date: _pickVal(v, ['date'], fallback: key),
+            powerKw: _pickVal(v, ['power_kw']),
+            meterReading: _pickVal(v, ['meter_reading']),
+            totalGen: _pickVal(v, ['total_generation']),
+            cebPf: _pickVal(v, ['ceb_pf']),
+            genStop: _pickVal(v, ['generator_stop']),
+            powerDropKw: _pickVal(v, ['power_drop_kw']),
+            powerDropTime: _pickVal(v, ['power_drop_time']),
+            timestamp: _pickTimestamp(v),
+          ));
+        }
+      });
+    }
+    return list;
+  }
+
+  List<Record930> _parsePlant930(dynamic node, String plantName) {
+    final list = <Record930>[];
+    if (node is Map && node['readings_930'] is Map) {
+      final rMap = Map<String, dynamic>.from(node['readings_930']);
+      rMap.forEach((key, val) {
+        if (val is Map) {
+          final v = Map<String, dynamic>.from(val);
+          list.add(Record930(
+            plant: plantName,
+            date: _pickVal(v, ['date'], fallback: key),
+            controlRoom: _pickVal(v, ['control_room']),
+            ceb: _pickVal(v, ['ceb']),
+            reading1060: _pickVal(v, ['reading_10_6_0']),
+            timeVal: _pickVal(v, ['time_value']),
+            timestamp: _pickTimestamp(v),
+          ));
+        }
+      });
+    }
+    return list;
+  }
+
+  List<ShiftLogItem> _parsePlantLogs(dynamic node, String plantName, String basePath) {
+    final list = <ShiftLogItem>[];
+    if (node is Map && node['shift_logs'] is Map) {
+      final lMap = Map<String, dynamic>.from(node['shift_logs']);
+      lMap.forEach((key, val) {
+        if (val is Map) {
+          final v = Map<String, dynamic>.from(val);
+          list.add(ShiftLogItem(
+            id: key,
+            plant: plantName,
+            dbPath: '$basePath/$key',
+            operatorName: _pickVal(v, ['operator'], fallback: 'Operator'),
+            type: _pickVal(v, ['type'], fallback: 'Normal Shift Note'),
+            note: _pickVal(v, ['note'], fallback: ''),
+            time: _pickVal(v, ['time'], fallback: ''),
+            timestamp: _pickTimestamp(v),
+          ));
+        }
+      });
+    }
+    return list;
+  }
+
+  Future<void> _deleteShiftLog(ShiftLogItem item) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete Shift Log?'),
+        content: Text('Delete log from ${item.plant} (${item.operatorName})?\n"${item.note}"'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    try {
+      final res = await http.delete(Uri.parse('$kFirebaseBaseUrl/${item.dbPath}.json'));
+      if (res.statusCode == 200) {
+        _fetchAllData(silent: true);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Shift log deleted!'), backgroundColor: Colors.green),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Delete error: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  Future<void> _exportCsv() async {
+    final records = _getActive900Records();
+    final buffer = StringBuffer();
+    buffer.writeln('Date,Plant,Power (kW),Meter Reading,Total Gen (MWh),CEB P.F (Min),Gen Stop (Min),Power Drop (kW),Power Drop Time (Min)');
+
+    for (final r in records) {
+      buffer.writeln(
+          '"${r.date}","${r.plant}","${r.powerKw}","${r.meterReading}","${r.totalGen}","${r.cebPf}","${r.genStop}","${r.powerDropKw}","${r.powerDropTime}"');
+    }
+
+    try {
+      final userProfile = Platform.environment['USERPROFILE'] ?? '.';
+      final desktopDir = Directory('$userProfile\\Desktop');
+      final targetDir = desktopDir.existsSync() ? desktopDir : Directory.current;
+      final tabName = ['Overview', 'MaduruOya', 'Drop09', 'Drop10'][_selectedTab];
+      final fileStamp = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
+      final file = File('${targetDir.path}\\EaglePower_${tabName}_$fileStamp.csv');
+      await file.writeAsString(buffer.toString());
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Exported to: ${file.path}'),
+            backgroundColor: Colors.green,
+            duration: const Duration(seconds: 5),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Export failed: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  List<Record900> _getActive900Records() {
+    List<Record900> base;
+    if (_selectedTab == 0) {
+      base = [..._maduru900, ..._drop09_900, ..._drop10_900];
+      base.sort((a, b) => b.date.compareTo(a.date));
+    } else if (_selectedTab == 1) {
+      base = _maduru900;
+    } else if (_selectedTab == 2) {
+      base = _drop09_900;
+    } else {
+      base = _drop10_900;
+    }
+
+    if (_dateFilter.trim().isEmpty) return base;
+    final q = _dateFilter.trim().toLowerCase();
+    return base.where((r) => r.date.toLowerCase().contains(q) || r.plant.toLowerCase().contains(q)).toList();
+  }
+
+  List<Record930> _getActive930Records() {
+    if (_selectedTab == 1) return _maduru930;
+    if (_selectedTab == 2) return _drop09_930;
+    if (_selectedTab == 3) return _drop10_930;
+    return [];
+  }
+
+  List<ShiftLogItem> _getActiveLogs() {
+    if (_selectedTab == 0) return _allLogs;
+    final target = ['', 'Maduru Oya', 'Drop 09', 'Drop 10'][_selectedTab];
+    return _allLogs.where((l) => l.plant == target).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final titles = [
+      'EAGLE POWER - MASTER OPERATIONS DASHBOARD',
+      'EAGLE POWER - MADURU OYA OPERATIONS',
+      'EAGLE POWER - DROP 09 OPERATIONS',
+      'EAGLE POWER - DROP 10 OPERATIONS',
+    ];
+
+    return Scaffold(
+      body: Row(
+        children: [
+          // ==========================================
+          // LEFT SIDEBAR NAVIGATION
+          // ==========================================
+          Container(
+            width: 220,
+            color: const Color(0xFF0A2540),
+            child: Column(
+              children: [
+                const SizedBox(height: 24),
+                const EpLogoWidget(size: 74),
+                const SizedBox(height: 12),
+                const Text(
+                  'EAGLE POWER',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+                const Text(
+                  'Master Control',
+                  style: TextStyle(color: Colors.white60, fontSize: 12),
+                ),
+                const SizedBox(height: 28),
+                _buildNavItem(0, Icons.dashboard_rounded, 'Overview'),
+                _buildNavItem(1, Icons.water, 'Maduru Oya'),
+                _buildNavItem(2, Icons.bolt, 'Drop 09'),
+                _buildNavItem(3, Icons.electric_bolt, 'Drop 10'),
+                const Spacer(),
+                Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Text(
+                    'Last Sync:\n$_lastSyncTime',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white54, fontSize: 11),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // ==========================================
+          // RIGHT CONTENT AREA
+          // ==========================================
+          Expanded(
+            child: Column(
+              children: [
+                // TOP HEADER BAR
+                Container(
+                  height: 68,
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.05),
+                        blurRadius: 4,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      Text(
+                        titles[_selectedTab],
+                        style: const TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF0A2540),
+                        ),
+                      ),
+                      const Spacer(),
+                      // Live Status Indicator
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: _isConnected ? Colors.green.shade50 : Colors.red.shade50,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: _isConnected ? Colors.green : Colors.red,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.circle,
+                              size: 11,
+                              color: _isConnected ? Colors.green : Colors.red,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              _isConnected ? 'LIVE CONNECTED' : 'OFFLINE / RETRYING',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: _isConnected ? Colors.green.shade800 : Colors.red.shade800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.table_view, size: 18, color: Colors.green),
+                        label: const Text('Export to Excel (CSV)'),
+                        onPressed: _exportCsv,
+                      ),
+                      const SizedBox(width: 10),
+                      ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF0D47A1),
+                          foregroundColor: Colors.white,
+                        ),
+                        icon: const Icon(Icons.refresh, size: 18),
+                        label: const Text('Refresh'),
+                        onPressed: () => _fetchAllData(),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // MAIN BODY WORKSPACE
+                Expanded(
+                  child: _isLoading
+                      ? const Center(child: CircularProgressIndicator())
+                      : Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // LEFT / CENTER: SUMMARY CARDS + TABLES
+                              Expanded(
+                                flex: 7,
+                                child: Column(
+                                  children: [
+                                    _selectedTab == 0
+                                        ? _buildOverviewCards()
+                                        : _buildPlantSummaryCards(),
+                                    const SizedBox(height: 18),
+                                    Expanded(
+                                      child: _selectedTab == 0
+                                          ? _build900TableCard(showPlantCol: true)
+                                          : Column(
+                                              children: [
+                                                Expanded(
+                                                  flex: 3,
+                                                  child: _build900TableCard(showPlantCol: false),
+                                                ),
+                                                const SizedBox(height: 14),
+                                                Expanded(
+                                                  flex: 2,
+                                                  child: _build930TableCard(),
+                                                ),
+                                              ],
+                                            ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 18),
+
+                              // RIGHT PANEL: SHIFT LOGS & FAULT ALERTS
+                              Expanded(
+                                flex: 3,
+                                child: _buildShiftLogsPanel(),
+                              ),
+                            ],
+                          ),
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNavItem(int index, IconData icon, String label) {
+    final isSelected = _selectedTab == index;
+    return InkWell(
+      onTap: () => setState(() => _selectedTab = index),
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        decoration: BoxDecoration(
+          color: isSelected ? const Color(0xFF1E4976) : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: isSelected ? Colors.lightBlueAccent : Colors.white70, size: 20),
+            const SizedBox(width: 12),
+            Text(
+              label,
+              style: TextStyle(
+                color: isSelected ? Colors.white : Colors.white70,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                fontSize: 15,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // OVERVIEW TOP 3 CARDS (9:00 AM ONLY)
+  Widget _buildOverviewCards() {
+    final moLatest = _maduru900.isNotEmpty ? _maduru900.first : null;
+    final d09Latest = _drop09_900.isNotEmpty ? _drop09_900.first : null;
+    final d10Latest = _drop10_900.isNotEmpty ? _drop10_900.first : null;
+
+    return Row(
+      children: [
+        Expanded(
+          child: _plantCard(
+            title: 'MADURU OYA',
+            color: const Color(0xFF0288D1),
+            gen: moLatest != null ? '${moLatest.totalGen} MWh' : '-- MWh',
+            power: moLatest != null ? '${moLatest.powerKw} kW' : '-- kW',
+            subText: moLatest != null ? 'Date: ${moLatest.date}' : 'No records yet',
+            onTap: () => setState(() => _selectedTab = 1),
+          ),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: _plantCard(
+            title: 'DROP 09',
+            color: const Color(0xFF0D47A1),
+            gen: d09Latest != null ? '${d09Latest.totalGen} MWh' : '-- MWh',
+            power: d09Latest != null ? '${d09Latest.powerKw} kW' : '-- kW',
+            subText: d09Latest != null ? 'Date: ${d09Latest.date}' : 'No records yet',
+            onTap: () => setState(() => _selectedTab = 2),
+          ),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: _plantCard(
+            title: 'DROP 10',
+            color: const Color(0xFF00695C),
+            gen: d10Latest != null ? '${d10Latest.totalGen} MWh' : '-- MWh',
+            power: d10Latest != null ? '${d10Latest.powerKw} kW' : '-- kW',
+            subText: d10Latest != null ? 'Date: ${d10Latest.date}' : 'No records yet',
+            onTap: () => setState(() => _selectedTab = 3),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _plantCard({
+    required String title,
+    required Color color,
+    required String gen,
+    required String power,
+    required String subText,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: [
+            BoxShadow(
+              color: color.withOpacity(0.3),
+              blurRadius: 8,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 0.8,
+                  ),
+                ),
+                const Spacer(),
+                const Icon(Icons.open_in_new, color: Colors.white70, size: 16),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('9:00 Total Gen', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                      const SizedBox(height: 2),
+                      Text(gen, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+                    ],
+                  ),
+                ),
+                Container(width: 1, height: 36, color: Colors.white24),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Power', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                      const SizedBox(height: 2),
+                      Text(power, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(subText, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // PLANT SPECIFIC TOP 3 WHITE CARDS
+  Widget _buildPlantSummaryCards() {
+    final records = _getActive900Records();
+    final latest = records.isNotEmpty ? records.first : null;
+
+    return Row(
+      children: [
+        Expanded(
+          child: _whiteStatCard(
+            'Power (kW)',
+            latest != null ? '${latest.powerKw} kW' : '-- kW',
+          ),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: _whiteStatCard(
+            "Latest Meter Reading",
+            latest != null ? latest.meterReading : '--',
+          ),
+        ),
+        const SizedBox(width: 16),
+        Expanded(
+          child: _whiteStatCard(
+            "9:00 AM Total Gen",
+            latest != null ? '${latest.totalGen} MWh' : '-- MWh',
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _whiteStatCard(String label, String value) {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade300),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: TextStyle(color: Colors.grey.shade700, fontSize: 13, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 8),
+          Text(
+            value,
+            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Color(0xFF0A2540)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // 9:00 AM GENERATION TABLE
+  Widget _build900TableCard({required bool showPlantCol}) {
+    final records = _getActive900Records();
+    final plantLabel = ['All Plants', 'Maduru Oya', 'Drop 09', 'Drop 10'][_selectedTab];
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade300),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                '9:00 AM Generation Records ($plantLabel)',
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0A2540)),
+              ),
+              const Spacer(),
+              SizedBox(
+                width: 220,
+                height: 36,
+                child: TextField(
+                  onChanged: (v) => setState(() => _dateFilter = v),
+                  decoration: InputDecoration(
+                    hintText: 'Filter by Date (2026/11...)',
+                    prefixIcon: const Icon(Icons.search, size: 18),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 10),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Expanded(
+            child: records.isEmpty
+                ? const Center(child: Text('No 9:00 AM records found.'))
+                : SingleChildScrollView(
+                    scrollDirection: Axis.vertical,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: DataTable(
+                        headingRowColor: WidgetStateProperty.all(const Color(0xFFF1F5F9)),
+                        columnSpacing: 22,
+                        columns: [
+                          const DataColumn(label: Text('Date', style: TextStyle(fontWeight: FontWeight.bold))),
+                          if (showPlantCol)
+                            const DataColumn(label: Text('Plant', style: TextStyle(fontWeight: FontWeight.bold))),
+                          const DataColumn(label: Text('Power (kW)', style: TextStyle(fontWeight: FontWeight.bold))),
+                          const DataColumn(label: Text('Meter Reading', style: TextStyle(fontWeight: FontWeight.bold))),
+                          const DataColumn(label: Text('Total Gen (MWh)', style: TextStyle(fontWeight: FontWeight.bold))),
+                          const DataColumn(label: Text('CEB P.F (Min)', style: TextStyle(fontWeight: FontWeight.bold))),
+                          const DataColumn(label: Text('Gen Stop (Min)', style: TextStyle(fontWeight: FontWeight.bold))),
+                          const DataColumn(label: Text('Power Drop (kW)', style: TextStyle(fontWeight: FontWeight.bold))),
+                          const DataColumn(label: Text('Drop Time (Min)', style: TextStyle(fontWeight: FontWeight.bold))),
+                        ],
+                        rows: records.map((r) {
+                          return DataRow(cells: [
+                            DataCell(Text(r.date, style: const TextStyle(fontWeight: FontWeight.w600))),
+                            if (showPlantCol) DataCell(Text(r.plant)),
+                            DataCell(Text(r.powerKw)),
+                            DataCell(Text(r.meterReading)),
+                            DataCell(Text(r.totalGen, style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0D47A1)))),
+                            DataCell(Text(r.cebPf)),
+                            DataCell(Text(r.genStop)),
+                            DataCell(Text(r.powerDropKw)),
+                            DataCell(Text(r.powerDropTime)),
+                          ]);
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // 9:30 AM READINGS TABLE (PLANT TABS ONLY)
+  Widget _build930TableCard() {
+    final records = _getActive930Records();
+    final isDrop10 = _selectedTab == 3;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade300),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            '9:30 AM Readings',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF0A2540)),
+          ),
+          const SizedBox(height: 10),
+          Expanded(
+            child: records.isEmpty
+                ? const Center(child: Text('No 9:30 AM readings recorded yet.'))
+                : SingleChildScrollView(
+                    scrollDirection: Axis.vertical,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: DataTable(
+                        headingRowColor: WidgetStateProperty.all(const Color(0xFFF1F5F9)),
+                        columnSpacing: 32,
+                        columns: [
+                          const DataColumn(label: Text('Date', style: TextStyle(fontWeight: FontWeight.bold))),
+                          const DataColumn(label: Text('Control Room', style: TextStyle(fontWeight: FontWeight.bold))),
+                          const DataColumn(label: Text('CEB', style: TextStyle(fontWeight: FontWeight.bold))),
+                          if (isDrop10) ...[
+                            const DataColumn(label: Text('10.6.0', style: TextStyle(fontWeight: FontWeight.bold))),
+                            const DataColumn(label: Text('Time', style: TextStyle(fontWeight: FontWeight.bold))),
+                          ],
+                        ],
+                        rows: records.map((r) {
+                          return DataRow(cells: [
+                            DataCell(Text(r.date, style: const TextStyle(fontWeight: FontWeight.w600))),
+                            DataCell(Text(r.controlRoom)),
+                            DataCell(Text(r.ceb)),
+                            if (isDrop10) ...[
+                              DataCell(Text(r.reading1060)),
+                              DataCell(Text(r.timeVal)),
+                            ],
+                          ]);
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // RIGHT PANEL: SHIFT LOGS & FAULT ALERTS
+  Widget _buildShiftLogsPanel() {
+    final logs = _getActiveLogs();
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade300),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.assignment_late, color: Color(0xFF0A2540), size: 20),
+              SizedBox(width: 8),
+              Text(
+                'SHIFT LOGS & FAULT ALERTS',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0A2540)),
+              ),
+            ],
+          ),
+          const Divider(height: 20),
+          Expanded(
+            child: logs.isEmpty
+                ? const Center(child: Text('No Shift Logs or Fault Alerts.'))
+                : ListView.builder(
+                    itemCount: logs.length,
+                    itemBuilder: (context, idx) {
+                      final log = logs[idx];
+                      final isFault = log.type == 'Fault Alert';
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: isFault ? Colors.red.shade50 : const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: isFault ? Colors.red.shade300 : Colors.grey.shade300,
+                          ),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              isFault ? Icons.warning_amber_rounded : Icons.check_circle_outline,
+                              color: isFault ? Colors.red : const Color(0xFF0D47A1),
+                              size: 20,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '${isFault ? "FAULT ALERT" : "Shift Note"} (${log.plant})',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 13,
+                                      color: isFault ? Colors.red.shade900 : const Color(0xFF0A2540),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '${log.note} - ${log.operatorName}',
+                                    style: const TextStyle(fontSize: 13),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '(${log.time})',
+                                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.delete_outline, size: 19, color: Colors.grey),
+                              tooltip: 'Delete Log',
+                              onPressed: () => _deleteShiftLog(log),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
