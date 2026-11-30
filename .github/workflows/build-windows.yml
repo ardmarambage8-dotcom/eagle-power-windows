@@ -1,4 +1,4 @@
-name: Build Windows Master Dashboard
+name: Build Windows Master Installer
 
 on:
   push:
@@ -77,8 +77,50 @@ jobs:
       - name: Build Windows Release
         run: flutter build windows --release
 
-      - name: Upload Windows App Artifact
+      - name: Build Windows Setup Installer (.exe) via Inno Setup
+        shell: pwsh
+        run: |
+          $iss = @"
+          [Setup]
+          AppId={{8E4F3A21-9B7C-4D1E-A5F2-6C8D9E0F1A2B}
+          AppName=Eagle Power Master Control
+          AppVersion=1.0.0
+          AppPublisher=Aruna Ruwandipa - Eagle Power
+          DefaultDirName={autopf}\Eagle Power Master Control
+          DefaultGroupName=Eagle Power Master Control
+          AllowNoIcons=yes
+          OutputDir=installer_output
+          OutputBaseFilename=EaglePower_Master_Setup
+          SetupIconFile=windows\runner\resources\app_icon.ico
+          UninstallDisplayIcon={app}\eagle_power_master.exe
+          Compression=lzma2
+          SolidCompression=yes
+          WizardStyle=modern
+
+          [Languages]
+          Name: "english"; MessagesFile: "compiler:Default.isl"
+
+          [Tasks]
+          Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+
+          [Files]
+          Source: "build\windows\x64\runner\Release\eagle_power_master.exe"; DestDir: "{app}"; Flags: ignoreversion
+          Source: "build\windows\x64\runner\Release\*.dll"; DestDir: "{app}"; Flags: ignoreversion
+          Source: "build\windows\x64\runner\Release\data\*"; DestDir: "{app}\data"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+          [Icons]
+          Name: "{group}\Eagle Power Master Control"; Filename: "{app}\eagle_power_master.exe"
+          Name: "{group}\Uninstall Eagle Power Master Control"; Filename: "{uninstallexe}"
+          Name: "{autodesktop}\Eagle Power Master Control"; Filename: "{app}\eagle_power_master.exe"; Tasks: desktopicon
+
+          [Run]
+          Filename: "{app}\eagle_power_master.exe"; Description: "{cm:LaunchProgram,Eagle Power Master Control}"; Flags: nowait postinstall skipifsilent
+          "@
+          Set-Content -Path "installer.iss" -Value $iss
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer.iss
+
+      - name: Upload Windows Setup Installer
         uses: actions/upload-artifact@v4
         with:
-          name: EaglePower-Master-Windows
-          path: build/windows/x64/runner/Release/
+          name: EaglePower-Master-Installer
+          path: installer_output/EaglePower_Master_Setup.exe
