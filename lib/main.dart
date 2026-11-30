@@ -147,6 +147,153 @@ class _EpLogoPainter extends CustomPainter {
 }
 
 // ==========================================
+// ANIMATED HOVER PLANT CARD WIDGET
+// ==========================================
+class AnimatedHoverPlantCard extends StatefulWidget {
+  final String title;
+  final Color color;
+  final String gen;
+  final String power;
+  final String subText;
+  final VoidCallback onTap;
+
+  const AnimatedHoverPlantCard({
+    super.key,
+    required this.title,
+    required this.color,
+    required this.gen,
+    required this.power,
+    required this.subText,
+    required this.onTap,
+  });
+
+  @override
+  State<AnimatedHoverPlantCard> createState() => _AnimatedHoverPlantCardState();
+}
+
+class _AnimatedHoverPlantCardState extends State<AnimatedHoverPlantCard> {
+  bool _isHovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _isHovered = true),
+      onExit: (_) => setState(() => _isHovered = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          transform: _isHovered
+              ? (Matrix4.identity()..translate(0.0, -6.0)..scale(1.02))
+              : Matrix4.identity(),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: _isHovered
+                  ? [widget.color.withOpacity(0.92), widget.color]
+                  : [widget.color, widget.color.withOpacity(0.88)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: _isHovered ? Colors.white : Colors.white.withOpacity(0.15),
+              width: _isHovered ? 2.0 : 1.0,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: widget.color.withOpacity(_isHovered ? 0.55 : 0.28),
+                blurRadius: _isHovered ? 18 : 8,
+                spreadRadius: _isHovered ? 2 : 0,
+                offset: Offset(0, _isHovered ? 8 : 4),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      widget.title,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 0.7,
+                      ),
+                    ),
+                  ),
+                  AnimatedRotation(
+                    turns: _isHovered ? 0.125 : 0.0,
+                    duration: const Duration(milliseconds: 220),
+                    child: Icon(
+                      Icons.open_in_new,
+                      color: _isHovered ? Colors.white : Colors.white70,
+                      size: 16,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('9:00 Total Gen', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                        const SizedBox(height: 2),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            widget.gen,
+                            style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(width: 1, height: 34, color: Colors.white24),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Power', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                        const SizedBox(height: 2),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            widget.power,
+                            style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                widget.subText,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white70, fontSize: 11),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ==========================================
 // DATA MODELS
 // ==========================================
 class Record900 {
@@ -180,10 +327,10 @@ class Record900 {
 class Record930 {
   final String plant;
   final String date;
-  final String controlRoom; // Control Room (Drop 09/10) or T1 (Maduru Oya)
-  final String ceb;         // CEB (Drop 09/10) or T2 (Maduru Oya)
-  final String reading1060; // 10.6.0 (Drop 10) or NDEP VA (Maduru Oya)
-  final String timeVal;     // Time (Drop 10) or CEB MWh (Maduru Oya)
+  final String controlRoom; // Control Room (Drop 09/10) or T1 (Sluice Maduruoya)
+  final String ceb;         // CEB (Drop 09/10) or T2 (Sluice Maduruoya)
+  final String reading1060; // 10.6.0 (Drop 10) or NDEP VA (Sluice Maduruoya)
+  final String timeVal;     // Time (Drop 10) or CEB MWh (Sluice Maduruoya)
   final int timestamp;
 
   Record930({
@@ -230,7 +377,7 @@ class MasterDashboardScreen extends StatefulWidget {
 }
 
 class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
-  int _selectedTab = 0; // 0: Overview, 1: Maduru Oya, 2: Drop 09, 3: Drop 10
+  int _selectedTab = 0; // 0: Overview, 1: Sluice Maduruoya, 2: Drop 09, 3: Drop 10
   bool _isConnected = false;
   bool _isLoading = true;
   String _lastSyncTime = '--:--:--';
@@ -306,7 +453,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
     if (mDis.isNotEmpty) extraParts.add('Mah: $mDis');
 
     return Record900(
-      plant: 'Maduru Oya',
+      plant: 'Sluice Maduruoya',
       date: _pickVal(v, ['date', 'Date'], fallback: key),
       powerKw: _pickVal(v, ['power', 'power_kw', 'Power']),
       meterReading: meterText,
@@ -318,6 +465,46 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
       extraInfo: extraParts.isEmpty ? '-' : extraParts.join(' | '),
       timestamp: _pickTimestamp(v),
     );
+  }
+
+  void _extractMaduru930Node(dynamic r930Node, List<Record930> targetList) {
+    if (r930Node is! Map) return;
+    final nodeMap = Map<String, dynamic>.from(r930Node);
+
+    if (nodeMap['history'] is Map) {
+      final hist930 = Map<String, dynamic>.from(nodeMap['history']);
+      hist930.forEach((key, val) {
+        if (val is Map) {
+          final v = Map<String, dynamic>.from(val);
+          final dt = _pickVal(v, ['updated_date', 'date'], fallback: key);
+          if (!targetList.any((e) => e.date == dt)) {
+            targetList.add(Record930(
+              plant: 'Sluice Maduruoya',
+              date: dt,
+              controlRoom: _pickVal(v, ['t1']),
+              ceb: _pickVal(v, ['t2']),
+              reading1060: _pickVal(v, ['ndep_va']),
+              timeVal: _pickVal(v, ['ceb_mwh']),
+              timestamp: _pickTimestamp(v),
+            ));
+          }
+        }
+      });
+    }
+
+    if (targetList.isEmpty && nodeMap['latest'] is Map) {
+      final latest930 = Map<String, dynamic>.from(nodeMap['latest']);
+      final dt = _pickVal(latest930, ['updated_date', 'date'], fallback: 'Latest');
+      targetList.add(Record930(
+        plant: 'Sluice Maduruoya',
+        date: dt,
+        controlRoom: _pickVal(latest930, ['t1']),
+        ceb: _pickVal(latest930, ['t2']),
+        reading1060: _pickVal(latest930, ['ndep_va']),
+        timeVal: _pickVal(latest930, ['ceb_mwh']),
+        timestamp: _pickTimestamp(latest930),
+      ));
+    }
   }
 
   Future<void> _fetchAllData({bool silent = false}) async {
@@ -338,7 +525,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
         final m930 = <Record930>[];
         final mLogs = <ShiftLogItem>[];
 
-        // 1A. Parse Maduru Oya 9:00 AM (maduruoya/history & maduruoya/latest)
+        // 1A. Parse Sluice Maduruoya (maduruoya/history, latest, reading_930, shift_logs)
         if (root['maduruoya'] is Map) {
           final mo = Map<String, dynamic>.from(root['maduruoya']);
           if (mo['history'] is Map) {
@@ -355,6 +542,10 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
             final dt = _pickVal(latestMap, ['updated_date', 'date'], fallback: 'Latest');
             m900.add(_parseMaduruRecord(dt, latestMap));
           }
+
+          _extractMaduru930Node(mo['reading_930'], m930);
+          _extractMaduru930Node(mo['readings_930'], m930);
+
           if (mo['shift_logs'] is Map) {
             final logs = Map<String, dynamic>.from(mo['shift_logs']);
             logs.forEach((key, val) {
@@ -362,7 +553,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
                 final v = Map<String, dynamic>.from(val);
                 mLogs.add(ShiftLogItem(
                   id: key,
-                  plant: 'Maduru Oya',
+                  plant: 'Sluice Maduruoya',
                   dbPath: 'maduruoya/shift_logs/$key',
                   operatorName: _pickVal(v, ['operator'], fallback: 'Operator'),
                   type: _pickVal(v, ['type'], fallback: 'Normal Shift Note'),
@@ -375,38 +566,10 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
           }
         }
 
-        // 1B. Parse Maduru Oya 9:30 AM from root['reading_930'] (history & latest)
-        if (root['reading_930'] is Map) {
-          final r930Node = Map<String, dynamic>.from(root['reading_930']);
-          if (r930Node['history'] is Map) {
-            final hist930 = Map<String, dynamic>.from(r930Node['history']);
-            hist930.forEach((key, val) {
-              if (val is Map) {
-                final v = Map<String, dynamic>.from(val);
-                m930.add(Record930(
-                  plant: 'Maduru Oya',
-                  date: _pickVal(v, ['updated_date', 'date'], fallback: key),
-                  controlRoom: _pickVal(v, ['t1']),
-                  ceb: _pickVal(v, ['t2']),
-                  reading1060: _pickVal(v, ['ndep_va']),
-                  timeVal: _pickVal(v, ['ceb_mwh']),
-                  timestamp: _pickTimestamp(v),
-                ));
-              }
-            });
-          }
-          if (m930.isEmpty && r930Node['latest'] is Map) {
-            final latest930 = Map<String, dynamic>.from(r930Node['latest']);
-            m930.add(Record930(
-              plant: 'Maduru Oya',
-              date: _pickVal(latest930, ['updated_date', 'date'], fallback: 'Latest'),
-              controlRoom: _pickVal(latest930, ['t1']),
-              ceb: _pickVal(latest930, ['t2']),
-              reading1060: _pickVal(latest930, ['ndep_va']),
-              timeVal: _pickVal(latest930, ['ceb_mwh']),
-              timestamp: _pickTimestamp(latest930),
-            ));
-          }
+        // 1B. Check root level reading_930
+        if (m930.isEmpty) {
+          _extractMaduru930Node(root['reading_930'], m930);
+          _extractMaduru930Node(root['readings_930'], m930);
         }
 
         // 2. Parse Drop 09
@@ -419,7 +582,6 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
         final d10_930 = _parsePlant930(root['drop_10'], 'Drop 10');
         final d10Logs = _parsePlantLogs(root['drop_10'], 'Drop 10', 'drop_10/shift_logs');
 
-        // Sort newest first
         m900.sort((a, b) => b.date.compareTo(a.date));
         d09_900.sort((a, b) => b.date.compareTo(a.date));
         d10_900.sort((a, b) => b.date.compareTo(a.date));
@@ -585,7 +747,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
       final userProfile = Platform.environment['USERPROFILE'] ?? '.';
       final desktopDir = Directory('$userProfile\\Desktop');
       final targetDir = desktopDir.existsSync() ? desktopDir : Directory.current;
-      final tabName = ['Overview', 'MaduruOya', 'Drop09', 'Drop10'][_selectedTab];
+      final tabName = ['Overview', 'SluiceMaduruoya', 'Drop09', 'Drop10'][_selectedTab];
       final fileStamp = DateFormat('yyyyMMdd_HHmm').format(DateTime.now());
       final file = File('${targetDir.path}\\EaglePower_${tabName}_$fileStamp.csv');
       await file.writeAsString(buffer.toString());
@@ -635,7 +797,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
 
   List<ShiftLogItem> _getActiveLogs() {
     if (_selectedTab == 0) return _allLogs;
-    final target = ['', 'Maduru Oya', 'Drop 09', 'Drop 10'][_selectedTab];
+    final target = ['', 'Sluice Maduruoya', 'Drop 09', 'Drop 10'][_selectedTab];
     return _allLogs.where((l) => l.plant == target).toList();
   }
 
@@ -643,7 +805,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
   Widget build(BuildContext context) {
     final titles = [
       'EAGLE POWER - MASTER OPERATIONS DASHBOARD',
-      'EAGLE POWER - MADURU OYA OPERATIONS',
+      'EAGLE POWER - SLUICE MADURUOYA OPERATIONS',
       'EAGLE POWER - DROP 09 OPERATIONS',
       'EAGLE POWER - DROP 10 OPERATIONS',
     ];
@@ -655,7 +817,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
           // LEFT SIDEBAR NAVIGATION
           // ==========================================
           Container(
-            width: 210,
+            width: 220,
             color: const Color(0xFF0A2540),
             child: Column(
               children: [
@@ -677,7 +839,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
                 ),
                 const SizedBox(height: 28),
                 _buildNavItem(0, Icons.dashboard_rounded, 'Overview'),
-                _buildNavItem(1, Icons.water, 'Maduru Oya'),
+                _buildNavItem(1, Icons.water, 'Sluice Maduruoya'),
                 _buildNavItem(2, Icons.bolt, 'Drop 09'),
                 _buildNavItem(3, Icons.electric_bolt, 'Drop 10'),
                 const Spacer(),
@@ -838,7 +1000,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
       onTap: () => setState(() => _selectedTab = index),
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
         decoration: BoxDecoration(
           color: isSelected ? const Color(0xFF1E4976) : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
@@ -846,13 +1008,16 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
         child: Row(
           children: [
             Icon(icon, color: isSelected ? Colors.lightBlueAccent : Colors.white70, size: 20),
-            const SizedBox(width: 12),
-            Text(
-              label,
-              style: TextStyle(
-                color: isSelected ? Colors.white : Colors.white70,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                fontSize: 15,
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                label,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: isSelected ? Colors.white : Colors.white70,
+                  fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                  fontSize: 14,
+                ),
               ),
             ),
           ],
@@ -861,7 +1026,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
     );
   }
 
-  // OVERVIEW TOP 3 CARDS (9:00 AM ONLY)
+  // OVERVIEW TOP 3 ANIMATED HOVER CARDS (9:00 AM ONLY)
   Widget _buildOverviewCards() {
     final moLatest = _maduru900.isNotEmpty ? _maduru900.first : null;
     final d09Latest = _drop09_900.isNotEmpty ? _drop09_900.first : null;
@@ -870,8 +1035,8 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
     return Row(
       children: [
         Expanded(
-          child: _plantCard(
-            title: 'MADURU OYA',
+          child: AnimatedHoverPlantCard(
+            title: 'SLUICE MADURUOYA',
             color: const Color(0xFF0288D1),
             gen: moLatest != null ? '${moLatest.totalGen} MWh' : '-- MWh',
             power: moLatest != null ? '${moLatest.powerKw} kW' : '-- kW',
@@ -881,7 +1046,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
         ),
         const SizedBox(width: 14),
         Expanded(
-          child: _plantCard(
+          child: AnimatedHoverPlantCard(
             title: 'DROP 09',
             color: const Color(0xFF0D47A1),
             gen: d09Latest != null ? '${d09Latest.totalGen} MWh' : '-- MWh',
@@ -892,7 +1057,7 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
         ),
         const SizedBox(width: 14),
         Expanded(
-          child: _plantCard(
+          child: AnimatedHoverPlantCard(
             title: 'DROP 10',
             color: const Color(0xFF00695C),
             gen: d10Latest != null ? '${d10Latest.totalGen} MWh' : '-- MWh',
@@ -902,88 +1067,6 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
           ),
         ),
       ],
-    );
-  }
-
-  Widget _plantCard({
-    required String title,
-    required Color color,
-    required String gen,
-    required String power,
-    required String subText,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: [
-            BoxShadow(
-              color: color.withOpacity(0.3),
-              blurRadius: 8,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.8,
-                  ),
-                ),
-                const Spacer(),
-                const Icon(Icons.open_in_new, color: Colors.white70, size: 16),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('9:00 Total Gen', style: TextStyle(color: Colors.white70, fontSize: 12)),
-                      const SizedBox(height: 2),
-                      Text(gen, style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800)),
-                    ],
-                  ),
-                ),
-                Container(width: 1, height: 34, color: Colors.white24),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('Power', style: TextStyle(color: Colors.white70, fontSize: 12)),
-                      const SizedBox(height: 2),
-                      Text(power, style: const TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.w800)),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              subText,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white70, fontSize: 11),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -1113,10 +1196,10 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
     );
   }
 
-  // 9:00 AM GENERATION TABLE WITH VISIBLE SCROLLBARS
+  // 9:00 AM GENERATION TABLE WITH COMPACT DATE FILTER
   Widget _build900TableCard({required bool showPlantCol}) {
     final records = _getActive900Records();
-    final plantLabel = ['All Plants', 'Maduru Oya', 'Drop 09', 'Drop 10'][_selectedTab];
+    final plantLabel = ['All Plants', 'Sluice Maduruoya', 'Drop 09', 'Drop 10'][_selectedTab];
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -1130,25 +1213,27 @@ class _MasterDashboardScreenState extends State<MasterDashboardScreen> {
         children: [
           Row(
             children: [
-              Text(
-                '9:00 AM Generation Records ($plantLabel)',
-                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0A2540)),
+              Expanded(
+                child: Text(
+                  '9:00 AM Generation Records ($plantLabel)',
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF0A2540)),
+                ),
               ),
-              const SizedBox(width: 10),
-              Text(
-                '(Use bottom bar to scroll sideways)',
-                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-              ),
-              const Spacer(),
+              const SizedBox(width: 8),
+              // Compact Date Filter Box (145px wide, 30px tall)
               SizedBox(
-                width: 210,
-                height: 34,
+                width: 145,
+                height: 30,
                 child: TextField(
                   onChanged: (v) => setState(() => _dateFilter = v),
+                  style: const TextStyle(fontSize: 12),
                   decoration: InputDecoration(
-                    hintText: 'Filter by Date (2026-11...)',
-                    prefixIcon: const Icon(Icons.search, size: 17),
-                    contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 10),
+                    hintText: 'Date filter...',
+                    hintStyle: const TextStyle(fontSize: 11),
+                    prefixIcon: const Icon(Icons.search, size: 15),
+                    prefixIconConstraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 0, horizontal: 8),
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                   ),
                 ),
