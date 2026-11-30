@@ -21,19 +21,55 @@ jobs:
           flutter config --enable-windows-desktop
           flutter create --platforms=windows --org com.eaglepower --project-name eagle_power_master .
 
-      - name: Set Custom App Icon if Available
+      - name: Generate EP Logo Windows App Icon (.ico)
         shell: pwsh
         run: |
-          $img = Get-ChildItem -Path . -Include *.png,*.jpg,*.jpeg -File | Select-Object -First 1
-          if ($img) {
-            Add-Type -AssemblyName System.Drawing
-            $bmp = [System.Drawing.Bitmap]::FromFile($img.FullName)
-            $resized = New-Object System.Drawing.Bitmap($bmp, 64, 64)
-            $icon = [System.Drawing.Icon]::FromHandle($resized.GetHicon())
-            $fs = New-Object System.IO.FileStream("windows/runner/resources/app_icon.ico", [System.IO.FileMode]::Create)
-            $icon.Save($fs)
-            $fs.Close()
-          }
+          Add-Type -AssemblyName System.Drawing
+          $bmp = New-Object System.Drawing.Bitmap(256, 256)
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+          $g.Clear([System.Drawing.Color]::White)
+
+          # Blue Border
+          $borderPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(13, 71, 161), 10)
+          $g.DrawRectangle($borderPen, 8, 8, 240, 240)
+
+          # Red Wave Line
+          $redPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(229, 57, 53), 12)
+          $redPen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+          $redPen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
+          $pts = @(
+            (New-Object System.Drawing.PointF(110, 88)),
+            (New-Object System.Drawing.PointF(128, 88)),
+            (New-Object System.Drawing.PointF(142, 52)),
+            (New-Object System.Drawing.PointF(158, 100)),
+            (New-Object System.Drawing.PointF(174, 24)),
+            (New-Object System.Drawing.PointF(190, 105)),
+            (New-Object System.Drawing.PointF(206, 40)),
+            (New-Object System.Drawing.PointF(224, 88))
+          )
+          $g.DrawLines($redPen, $pts)
+
+          # Blue 'E'
+          $bluePen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(41, 182, 246), 24)
+          $bluePen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+          $bluePen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
+          $g.DrawArc($bluePen, 36, 46, 110, 168, 100, 160)
+          $g.DrawLine($bluePen, 40, 130, 115, 130)
+
+          # Green 'P'
+          $greenPen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(46, 125, 50), 24)
+          $greenPen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+          $greenPen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
+          $g.DrawEllipse($greenPen, 122, 92, 76, 88)
+          $g.DrawLine($greenPen, 122, 136, 122, 224)
+
+          $g.Dispose()
+          $icon = [System.Drawing.Icon]::FromHandle($bmp.GetHicon())
+          $fs = New-Object System.IO.FileStream("windows/runner/resources/app_icon.ico", [System.IO.FileMode]::Create)
+          $icon.Save($fs)
+          $fs.Close()
+          $bmp.Dispose()
 
       - name: Get Dependencies
         run: flutter pub get
